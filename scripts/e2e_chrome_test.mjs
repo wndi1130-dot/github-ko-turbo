@@ -409,6 +409,98 @@ async function main() {
     report.checks.popupShowsLiveTabMetrics =
       Boolean(popupStats.scan) && popupStats.scan.endsWith('ms') && popupStats.counts.includes('UI');
 
+    // === 8. Simulated Logged-in 2026 Dashboard Fixture (intercepted on github.com) ===
+    // Verifies all user-reported dashboard items: 2FA alert banner, "Type / to search",
+    // "New" badge vs button, Copilot prompt placeholder, changelog entries, and PR meta lines!
+    await page.route('https://github.com/?ghko_dashboard_fixture=1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: `<!doctype html><html lang="en" data-color-mode="dark" data-dark-theme="dark"><head><title>GitHub</title>
+        <style>body{background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;padding:24px;}
+        .flash{background:#2d2209;border:1px solid #9e6a03;padding:12px 16px;border-radius:6px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;}
+        .card{background:#161b22;border:1px solid #30363d;padding:16px;border-radius:8px;margin-bottom:16px;}
+        .Label{display:inline-block;padding:2px 8px;border:1px solid #238636;border-radius:999px;font-size:12px;color:#3fb950;}
+        button{background:#21262d;color:#e6edf3;border:1px solid #30363d;padding:6px 12px;border-radius:6px;}
+        textarea{width:100%;background:#0d1117;color:#e6edf3;border:1px solid #30363d;padding:10px;border-radius:6px;}
+        .grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;}</style></head>
+        <body>
+          <header class="card" style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Dashboard</strong>
+            <button type="button" id="search-btn"><span>Type </span><kbd>/</kbd><span> to search</span></button>
+          </header>
+          <div class="flash" role="alert" id="banner-2fa">
+            <span>Please configure another 2FA method to reduce your risk of permanent account lockout. If you use SMS for 2FA, we strongly recommend against SMS as it is prone to fraud and delivery may be unreliable depending on your region.</span>
+            <a href="/settings/security"><button>View 2FA settings</button></a>
+          </div>
+          <div class="grid">
+            <main>
+              <div class="card">
+                <h1 id="greeting">Good evening, wndi1130-dot!</h1>
+                <textarea id="copilot-input" placeholder="Ask anything or type @ to add context"></textarea>
+                <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+                  <button>Ask</button><button>All repositories</button><button>Auto</button>
+                  <span>Optimized for: Balance</span>
+                  <button>Debug</button><button>Agent</button><button>Create issue</button><button>Write code</button>
+                </div>
+              </div>
+              <div class="card" id="promo-card">
+                <strong>The GitHub Copilot app</strong> <span class="Label" id="new-badge">New</span>
+                <p id="promo-desc">An agent-driven desktop experience built natively on GitHub.</p>
+                <button>Download for Windows</button>
+              </div>
+              <div class="card">
+                <h2>Pull requests</h2>
+                <div id="pr-meta">wndi1130-dot/gwjjebi-quantum#1 · Opened by wndi1130-dot · Updated <relative-time datetime="2026-11-28T13:00:00Z">6 hours ago</relative-time></div>
+              </div>
+            </main>
+            <aside class="card dashboard-changelog">
+              <h3>Latest from our changelog</h3>
+              <ul>
+                <li><a href="https://github.blog/changelog/1" id="cl-1">Copilot code review billing will default to the organization</a></li>
+                <li><a href="https://github.blog/changelog/2" id="cl-2">More predictable notifications on GitHub.com</a></li>
+                <li><a href="https://github.blog/changelog/3" id="cl-3">Issue statuses and repository boards are now in public preview</a></li>
+                <li><a href="https://github.blog/changelog/4" id="cl-4">Secret scanning reduces false positives for Slack</a></li>
+              </ul>
+              <a href="https://github.blog/changelog">View changelog →</a>
+            </aside>
+          </div>
+        </body></html>`,
+      });
+    });
+
+    await page.goto('https://github.com/?ghko_dashboard_fixture=1', { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await page.waitForTimeout(2600);
+    const dashData = await page.evaluate(() => ({
+      searchBtn: document.getElementById('search-btn')?.textContent?.trim(),
+      greeting: document.getElementById('greeting')?.textContent?.trim(),
+      placeholder: document.getElementById('copilot-input')?.getAttribute('placeholder'),
+      newBadge: document.getElementById('new-badge')?.textContent?.trim(),
+      banner2fa: document.querySelector('#banner-2fa span')?.textContent?.trim(),
+      promoDesc: document.getElementById('promo-desc')?.textContent?.trim(),
+      prMeta: document.getElementById('pr-meta')?.textContent?.trim(),
+      changelogs: ['cl-1', 'cl-2', 'cl-3', 'cl-4'].map((id) => document.getElementById(id)?.textContent?.trim()),
+    }));
+    report.dashboardFixture = dashData;
+    report.checks.dashboardSearchNoMistranslation =
+      !dashData.searchBtn.includes('유형') && dashData.searchBtn.includes('키로 검색');
+    report.checks.dashboardNewBadgeAccurate = dashData.newBadge === '신규';
+    report.checks.dashboardGreetingAndPlaceholder =
+      dashData.greeting.includes('좋은 저녁이에요') && dashData.placeholder.includes('컨텍스트');
+    report.checks.dashboardBannerAndChangelogTranslated =
+      /[\uAC00-\uD7A3]/.test(dashData.banner2fa || '') &&
+      /[\uAC00-\uD7A3]/.test(dashData.promoDesc || '') &&
+      dashData.changelogs.every((c) => /[\uAC00-\uD7A3]/.test(c || ''));
+    report.checks.dashboardPrMetaTranslated =
+      dashData.prMeta.includes('열음:') && dashData.prMeta.includes('업데이트');
+    await page.screenshot({ path: path.join(SHOT_DIR, '08_dashboard_fixture_ko.png') });
+    await page.unroute('https://github.com/?ghko_dashboard_fixture=1');
+
+    // === 9. Live GitHub Trending & Profile Verification (Tier 1 + Tier 1.5) ===
+    await page.goto('https://github.com/trending', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: path.join(SHOT_DIR, '09_trending_ko.png') });
+
     report.checks.zeroPageErrors = report.pageErrors.length === 0;
   } finally {
     if (context) await context.close().catch(() => {});

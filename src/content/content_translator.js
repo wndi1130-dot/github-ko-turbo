@@ -13,10 +13,11 @@
  *    falling back seamlessly to the MV3 Service Worker cached batch translator.
  */
 
-import { MSG_TYPES, classifyGitHubRoute } from '../shared/constants.js';
+import { MSG_TYPES, SKIP_TAGS, UI_IGNORE_SELECTOR, classifyGitHubRoute } from '../shared/constants.js';
 import { translateMarkdownHeading } from '../shared/dictionary.js';
 import {
   hashTextKey,
+  isCodeOrIdentifierLike,
   isMostlyKorean,
   maskProtectedTokens,
   shouldTranslateProse,
@@ -40,16 +41,62 @@ const TITLE_SELECTORS = [
   'bdi.js-issue-title',
 ];
 
+// Additional selectors excluded from Tier 1.5 auto UI-sentence fallback so user-authored
+// titles, workflow names, branch refs, and repo/PR links are never unexpectedly altered.
+const UI_PROSE_EXTRA_EXCLUDE = [
+  '[data-testid="issue-pr-title-link"]',
+  '.js-navigation-open.markdown-title',
+  '[itemprop="name codeRepository"]',
+  'a[href*="/actions/workflows/"]',
+  'a[href*="/actions/runs/"]',
+  'a[href*="/commit/"]',
+  'a[href*="/pull/"]',
+  'a[href*="/issues/"]',
+  'a[href*="/discussions/"]',
+  '.js-issue-row a.Link--primary',
+  'relative-time',
+  'time',
+  'kbd',
+].join(',');
+
+const BANNER_OR_FEED_SELECTOR =
+  '.flash, [role="alert"], [class*="Banner"], [class*="banner"], .js-notice, [class*="Notice"], [class*="changelog"], [class*="Changelog"], aside, [class*="promo"], [class*="Promo"]';
+
+/**
+ * Pure predicate deciding whether an unmatched UI TextNode is a genuine natural-language
+ * English UI sentence (e.g. 2FA alert banner, changelog entry, Copilot card subtitle,
+ * settings help text) safe to translate in-place with caching.
+ */
+export function isTranslatableUiSentence(rawText, inHighSignalContainer = false) {
+  if (typeof rawText !== 'string') return false;
+  const t = rawText.replace(/\s+/g, ' ').trim();
+  const minLen = inHighSignalContainer ? 10 : 16;
+  if (t.length < minLen || t.length > 520) return false;
+  if (isMostlyKorean(t)) return false;
+  if (isCodeOrIdentifierLike(t)) return false;
+  if (/^©\s*\d{4}\s+GitHub/i.test(t)) return false;
+  if (/^GHSA-[a-z0-9-]+$/i.test(t)) return false;
+  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(#\d+)?$/.test(t)) return false;
+  if (!shouldTranslateProse(t)) return false;
+
+  // Require enough English words so proper nouns / brand names are skipped
+  const words = t.match(/[A-Za-z][A-Za-z'-]{1,}/g) || [];
+  const minWords = inHighSignalContainer ? 2 : 3;
+  if (words.length < minWords) return false;
+
+  return true;
+}
+
 export class SmartContentTranslator {
   constructor(fsm) {
     this.fsm = fsm;
     this.settings = null;
     this.localMemoryCache = new Map();
 
-    // Active translated markdown blocks for instant restore
-    // Map<Element, { mode: 'replace'|'bilingual', originalNodes?: Node[], bilingualEl?: Element, originalText?: string, textNode?: Text }>
+    // Active translated markdown blocks & UI prose nodes for instant restore
+    // Map<Node, { mode: 'replace'|'bilingual'|'textnode'|'attr', ... }>
     this.translatedBlocks = new Map();
-    // Elements queued or currently translating in current generation
+    // Elements/TextNodes queued or currently translating in current generation
     this.pendingElements = new WeakSet();
     // Section control bars inserted above .markdown-body
     this.sectionBars = new Map(); // Map<Element (markdownBody), Element (bar)>
@@ -145,7 +192,11 @@ export class SmartContentTranslator {
     if (rec.bilingualEl && rec.bilingualEl.isConnected) {
       rec.bilingualEl.remove();
     }
-    if (rec.mode === 'textnode' && rec.textNode && rec.textNode.isConnected) {
+    if (rec.mode === 'attr' && el && el.isConnected && rec.attrName) {
+      if (el.getAttribute(rec.attrName) === rec.translatedText) {
+        el.setAttribute(rec.attrName, rec.originalText);
+      }
+    } else if (rec.mode === 'textnode' && rec.textNode && rec.textNode.isConnected) {
       if (rec.textNode.nodeValue === rec.translatedText) {
         rec.textNode.nodeValue = rec.originalText;
       }
@@ -195,6 +246,90 @@ export class SmartContentTranslator {
 
     if (allowReadme || allowDocs) {
       this._scanMarkdownSections(gen, route);
+    }
+
+    // 4. Tier 1.5: Smart fallback for unmatched UI banners, changelogs, notices, card descriptions & placeholders
+    if (settings.translateUiSentences) {
+      this._scanUiSentences(gen);
+    }
+  }
+
+  _scanUiSentences(gen) {
+    if (!document.body) return;
+    const candidates = [];
+
+    // 4-a. Unmatched natural-language placeholders on inputs/textareas (e.g. Copilot prompt box)
+    const inputs = document.querySelectorAll('input[placeholder], textarea[placeholder]');
+    for (const el of inputs) {
+      if (this.translatedBlocks.has(el) || this.pendingElements.has(el)) continue;
+      if (el.closest('.ghko-hud, .ghko-section-bar, pre, code')) continue;
+      const ph = el.getAttribute('placeholder');
+      if (!isTranslatableUiSentence(ph, true)) continue;
+      this.pendingElements.add(el);
+      this._enqueueJob({
+        el,
+        kind: 'attr',
+        attrName: 'placeholder',
+        sourceText: ph.trim(),
+        rawOriginal: ph,
+        gen,
+        priority: 1,
+      });
+    }
+
+    // 4-b. Unmatched UI prose TextNodes (alerts, 2FA banners, changelog entries, card subtitles, help texts)
+    const walker = document.createTreeWalker(document.body, 4 /* SHOW_TEXT */, {
+      acceptNode: (textNode) => {
+        const p = textNode.parentElement;
+        if (!p) return 2;
+        if (SKIP_TAGS.has(p.tagName)) return 2;
+        if (p.closest(UI_IGNORE_SELECTOR)) return 2;
+        if (p.closest(UI_PROSE_EXTRA_EXCLUDE)) return 2;
+        if (this.translatedBlocks.has(textNode) || this.pendingElements.has(textNode)) return 2;
+        const val = textNode.nodeValue;
+        if (!val || val.trim().length < 10) return 2;
+        return 1;
+      },
+    });
+
+    const vh = window.innerHeight || 900;
+    let node = walker.nextNode();
+    while (node) {
+      const parent = node.parentElement;
+      if (parent && parent.isConnected) {
+        const inBannerOrFeed = Boolean(parent.closest(BANNER_OR_FEED_SELECTOR));
+        if (isTranslatableUiSentence(node.nodeValue, inBannerOrFeed)) {
+          // Skip completely hidden elements (e.g. collapsed modals/sr-only chart narration)
+          const rect = parent.getBoundingClientRect ? parent.getBoundingClientRect() : null;
+          if (!rect || (rect.width > 0 && rect.height > 0)) {
+            const inViewport = rect ? rect.top >= -120 && rect.top <= vh + 500 : true;
+            candidates.push({
+              textNode: node,
+              parent,
+              rawOriginal: node.nodeValue,
+              sourceText: node.nodeValue.replace(/\s+/g, ' ').trim(),
+              priority: inBannerOrFeed ? 1 : inViewport ? 2 : 3,
+            });
+          }
+        }
+      }
+      node = walker.nextNode();
+      if (candidates.length >= 60) break;
+    }
+
+    candidates.sort((a, b) => a.priority - b.priority);
+    for (const c of candidates.slice(0, 45)) {
+      if (this.translatedBlocks.has(c.textNode) || this.pendingElements.has(c.textNode)) continue;
+      this.pendingElements.add(c.textNode);
+      this._enqueueJob({
+        el: c.textNode,
+        kind: 'textnode',
+        textNode: c.textNode,
+        sourceText: c.sourceText,
+        rawOriginal: c.rawOriginal,
+        gen,
+        priority: c.priority,
+      });
     }
   }
 
@@ -678,6 +813,20 @@ export class SmartContentTranslator {
     if (isMostlyKorean(job.sourceText)) return;
 
     this.fsm.runGuardedMutation(() => {
+      if (job.kind === 'attr') {
+        if (!job.el || !job.el.isConnected) return;
+        job.el.setAttribute(job.attrName, translatedText);
+        job.el.setAttribute('data-ghko-translated', '1');
+        this.translatedBlocks.set(job.el, {
+          mode: 'attr',
+          attrName: job.attrName,
+          originalText: job.rawOriginal,
+          translatedText,
+        });
+        this.metrics.translatedBlocks = this.translatedBlocks.size;
+        return;
+      }
+
       if (job.kind === 'textnode') {
         const tn = job.textNode;
         if (!tn || !tn.isConnected) return;
@@ -687,7 +836,9 @@ export class SmartContentTranslator {
         const trail = m ? m[3] : '';
         const finalStr = `${lead}${translatedText}${trail}`;
         tn.nodeValue = finalStr;
-        job.el.setAttribute('data-ghko-translated', '1');
+        if (job.el && job.el.setAttribute) {
+          job.el.setAttribute('data-ghko-translated', '1');
+        }
         this.translatedBlocks.set(job.el, {
           mode: 'textnode',
           textNode: tn,

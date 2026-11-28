@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, MSG_TYPES, STORAGE_KEY_SETTINGS } from '../shared/con
 const els = {
   enabled: document.getElementById('opt-enabled'),
   ui: document.getElementById('opt-ui'),
+  uiSentences: document.getElementById('opt-ui-sentences'),
   reltime: document.getElementById('opt-reltime'),
   about: document.getElementById('opt-about'),
   readme: document.getElementById('opt-readme'),
@@ -26,6 +27,7 @@ let currentSettings = { ...DEFAULT_SETTINGS };
 function renderSettings(s) {
   els.enabled.checked = Boolean(s.enabled);
   els.ui.checked = Boolean(s.translateUI);
+  els.uiSentences.checked = Boolean(s.translateUiSentences);
   els.reltime.checked = Boolean(s.translateRelativeTime);
   els.about.checked = Boolean(s.translateAbout);
   els.readme.checked = Boolean(s.translateReadme);
@@ -114,6 +116,7 @@ async function init() {
 
   els.enabled.addEventListener('change', () => savePatch({ enabled: els.enabled.checked }));
   els.ui.addEventListener('change', () => savePatch({ translateUI: els.ui.checked }));
+  els.uiSentences.addEventListener('change', () => savePatch({ translateUiSentences: els.uiSentences.checked }));
   els.reltime.addEventListener('change', () => savePatch({ translateRelativeTime: els.reltime.checked }));
   els.about.addEventListener('change', () => savePatch({ translateAbout: els.about.checked }));
   els.readme.addEventListener('change', () => savePatch({ translateReadme: els.readme.checked }));

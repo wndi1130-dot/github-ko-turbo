@@ -51,6 +51,58 @@ export class DomUiTranslator {
   }
 
   /**
+   * Context-sensitive UI translation override for ambiguous short English labels:
+   * - "Type" next to <kbd>/</kbd> ("Type / to search") -> "" (paired with "to search" -> "키로 검색")
+   * - "New" inside a badge/label (non-button/non-link span) -> "신규" instead of "새로 만들기"
+   */
+  _translateWithContext(node, sourceText, glossaryMode) {
+    const trimmed = sourceText.trim();
+    const parent = node.parentElement;
+
+    if (trimmed === 'Type' && parent) {
+      const nextEl = node.nextSibling?.nodeType === 1 ? node.nextSibling : parent.nextElementSibling;
+      const parentText = (parent.closest?.('button, a, div, span')?.textContent || '').toLowerCase();
+      if (
+        nextEl?.tagName === 'KBD' ||
+        parent.querySelector?.('kbd') ||
+        parentText.includes('to search') ||
+        parentText.includes('키로 검색')
+      ) {
+        // Turn "Type [/] to search" cleanly into "[/] 키로 검색"
+        return '';
+      }
+    }
+
+    if (trimmed === 'New' && parent) {
+      const cls = typeof parent.className === 'string' ? parent.className : '';
+      const isBadge =
+        /label|badge|pill|counter|tag/i.test(cls) ||
+        (parent.tagName === 'SPAN' && !parent.closest?.('button, a'));
+      if (isBadge) {
+        const m = sourceText.match(/^(\s*)(.*?)(\s*)$/s);
+        return `${m ? m[1] : ''}신규${m ? m[3] : ''}`;
+      }
+    }
+
+    // Compound metadata lines like "wndi1130-dot/repo#1 · Opened by wndi1130-dot · Updated "
+    if (
+      trimmed.length <= 140 &&
+      /\b(Opened by|Created by|Closed by|Merged by)\b|(?:^|·\s*)(Updated|Created)\b/.test(trimmed)
+    ) {
+      const replaced = sourceText
+        .replace(/\bOpened by\b/g, '열음:')
+        .replace(/\bCreated by\b/g, '작성:')
+        .replace(/\bClosed by\b/g, '닫음:')
+        .replace(/\bMerged by\b/g, '병합:')
+        .replace(/(^|[·•]\s*)Updated\b/g, '$1업데이트')
+        .replace(/(^|[·•]\s*)Created\b/g, '$1생성');
+      if (replaced !== sourceText) return replaced;
+    }
+
+    return translateUiText(sourceText, glossaryMode);
+  }
+
+  /**
    * Translates a single TextNode in-place if it matches our UI dictionary.
    */
   translateTextNode(node, glossaryMode) {
@@ -88,13 +140,13 @@ export class DomUiTranslator {
     if (isCodeOrIdentifierLike(sourceText)) {
       // Exception: single-word known UI words like "Code", "Fork", "Star", "Tags" are handled
       // only if dictionary explicitly has them; otherwise skip identifiers.
-      const exactHit = translateUiText(sourceText, glossaryMode);
-      if (!exactHit) return false;
+      const exactHit = this._translateWithContext(node, sourceText, glossaryMode);
+      if (exactHit === null || exactHit === undefined) return false;
       return this._applyTextTranslation(node, sourceText, exactHit);
     }
 
-    const translated = translateUiText(sourceText, glossaryMode);
-    if (!translated) {
+    const translated = this._translateWithContext(node, sourceText, glossaryMode);
+    if (translated === null || translated === undefined) {
       // If mode switched and no longer translates, ensure original is shown
       if (rec && current === rec.translated) {
         node.nodeValue = rec.original;

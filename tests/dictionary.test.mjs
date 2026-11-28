@@ -63,6 +63,36 @@ test('unknown strings, identifiers, search operators, and empty inputs return nu
   assert.ok(getDictionaryStats().commonCount > 220);
 });
 
+test('v1.1.0 dashboard, dates, PR files, and Unicode ellipsis translate accurately', () => {
+  assert.equal(translateUiText('Good evening, wndi1130-dot!', 'dev'), '좋은 저녁이에요, wndi1130-dot님!');
+  assert.equal(translateUiText('Good morning, alice!', 'dev'), '좋은 아침이에요, alice님!');
+  assert.equal(translateUiText('Optimized for: Balance', 'dev'), '최적화: 균형');
+  assert.equal(
+    translateUiText('Ask anything or type @ to add context', 'dev'),
+    '무엇이든 물어보거나 @를 입력해 컨텍스트를 추가하세요'
+  );
+  assert.equal(translateUiText('Download for Windows', 'dev'), 'Windows용 다운로드');
+  assert.equal(translateUiText('View 2FA settings', 'dev'), '2단계 인증(2FA) 설정 보기');
+  assert.equal(translateUiText('Latest from our changelog', 'dev'), '최신 변경 로그(Changelog)');
+  assert.equal(translateUiText('View changelog →', 'dev'), '변경 로그 보기 →');
+  assert.equal(translateUiText('Find a repository…', 'dev'), '리포지토리 찾기...');
+  assert.equal(translateUiText('Loading status checks…', 'dev'), '상태 검사 불러오는 중...');
+  assert.equal(translateUiText('Nov 28, 2026', 'dev'), '2026년 11월 28일');
+  assert.equal(translateUiText('on Sep 10', 'dev'), '9월 10일');
+  assert.equal(translateUiText('on Feb 6, 2024', 'dev'), '2024년 2월 6일');
+  assert.equal(
+    translateUiText('Lines changed: 28 additions & 1 deletion', 'dev'),
+    '변경된 줄: +28 추가 · -1 삭제'
+  );
+  assert.equal(
+    translateUiText('14 changes: 14 additions & 0 deletions', 'dev'),
+    '14줄 변경: +14 추가 · -0 삭제'
+  );
+  assert.equal(translateUiText('Created 761 commits in 1 repository', 'dev'), '리포지토리 1곳에 커밋 761개 작성');
+  assert.equal(translateUiText('Diff view', 'dev'), 'Diff 보기 방식');
+  assert.equal(translateUiText('Hide whitespace', 'dev'), '공백 변경 숨기기');
+});
+
 test('route classifier identifies all major GitHub page types', () => {
   assert.equal(classifyGitHubRoute('/'), 'home');
   assert.equal(classifyGitHubRoute('/facebook/react'), 'repo_home');

@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   enabled: true,
   glossaryMode: 'dev', // 'dev' | 'easy'
   translateUI: true,
+  translateUiSentences: true, // Tier 1.5: auto-translate unmatched UI banners, changelogs, notices
   translateRelativeTime: true,
   translateAbout: true,
   translateReadme: true,
@@ -120,8 +121,16 @@ export const UI_IGNORE_SELECTORS = [
   '[data-testid="search-bar"]',
   '[data-testid="list-view-search-input"]',
   '[role="combobox"]',
-  // Topic tags (leave tech keywords like react, javascript untouched)
+  // Topic tags & language/branch chips (leave tech names untouched)
   '.topic-tag',
+  '[itemprop="programmingLanguage"]',
+  '.branch-name',
+  '.commit-ref',
+  '.head-ref',
+  '.base-ref',
+  '.css-truncate-target.user',
+  '.file-header .file-info a',
+  '.ActionListItem-label code',
 ];
 
 export const UI_IGNORE_SELECTOR = UI_IGNORE_SELECTORS.join(',');

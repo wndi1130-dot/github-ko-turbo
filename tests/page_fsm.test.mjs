@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PageControllerFSM, PAGE_STATE } from '../src/content/page_fsm.js';
 import { DomUiTranslator } from '../src/content/dom_translator.js';
+import { isTranslatableUiSentence } from '../src/content/content_translator.js';
 
 test('PageControllerFSM enforces generation monotonicity, idempotency, and clean destroy', () => {
   const events = [];
@@ -137,4 +138,108 @@ test('DomUiTranslator protects code/filename elements and restores <relative-tim
 
   translator.restoreAll();
   assert.equal(relEl.hasAttribute('lang'), false);
+});
+
+test('DomUiTranslator fixes dashboard context mistranslations (Type / to search, New badge, Opened by)', () => {
+  const translator = new DomUiTranslator();
+
+  // 1. "Type <kbd>/</kbd> to search" must NOT become "유형 / to search"
+  const kbd = { nodeType: 1, tagName: 'KBD' };
+  const searchBox = {
+    nodeType: 1,
+    tagName: 'SPAN',
+    textContent: 'Type / to search',
+    closest: (sel) => (sel.includes('button, a, div, span') ? searchBox : null),
+    querySelector: (sel) => (sel === 'kbd' ? kbd : null),
+  };
+  const typeNode = {
+    nodeType: 3,
+    nodeValue: 'Type ',
+    parentElement: searchBox,
+    nextSibling: kbd,
+    isConnected: true,
+  };
+  const toSearchNode = {
+    nodeType: 3,
+    nodeValue: ' to search',
+    parentElement: searchBox,
+    isConnected: true,
+  };
+  assert.equal(translator.translateTextNode(typeNode, 'dev'), true);
+  assert.equal(typeNode.nodeValue, '');
+  assert.equal(translator.translateTextNode(toSearchNode, 'dev'), true);
+  assert.equal(toSearchNode.nodeValue, ' 키로 검색');
+
+  // 2. "New" inside a badge span must become "신규", NOT "새로 만들기"
+  const badgeSpan = {
+    nodeType: 1,
+    tagName: 'SPAN',
+    className: 'Label Label--success',
+    closest: () => null,
+  };
+  const badgeText = {
+    nodeType: 3,
+    nodeValue: 'New',
+    parentElement: badgeSpan,
+    isConnected: true,
+  };
+  assert.equal(translator.translateTextNode(badgeText, 'dev'), true);
+  assert.equal(badgeText.nodeValue, '신규');
+
+  // 3. "New" inside an actual <button> still becomes "새로 만들기"
+  const newBtn = {
+    nodeType: 1,
+    tagName: 'BUTTON',
+    className: 'btn',
+    closest: (sel) => (sel === 'button, a' ? newBtn : null),
+  };
+  const btnText = {
+    nodeType: 3,
+    nodeValue: 'New',
+    parentElement: newBtn,
+    isConnected: true,
+  };
+  assert.equal(translator.translateTextNode(btnText, 'dev'), true);
+  assert.equal(btnText.nodeValue, '새로 만들기');
+
+  // 4. Compound dashboard PR metadata line
+  const metaSpan = { nodeType: 1, tagName: 'SPAN', closest: () => null };
+  const metaText = {
+    nodeType: 3,
+    nodeValue: 'wndi1130-dot/repo#1 · Opened by wndi1130-dot · Updated ',
+    parentElement: metaSpan,
+    isConnected: true,
+  };
+  assert.equal(translator.translateTextNode(metaText, 'dev'), true);
+  assert.equal(metaText.nodeValue, 'wndi1130-dot/repo#1 · 열음: wndi1130-dot · 업데이트 ');
+
+  // 5. Restore all returns exact original English strings
+  translator.restoreAll();
+  assert.equal(typeNode.nodeValue, 'Type ');
+  assert.equal(toSearchNode.nodeValue, ' to search');
+  assert.equal(badgeText.nodeValue, 'New');
+  assert.equal(metaText.nodeValue, 'wndi1130-dot/repo#1 · Opened by wndi1130-dot · Updated ');
+});
+
+test('Tier 1.5 isTranslatableUiSentence accepts banners/changelogs and rejects repos/codes', () => {
+  assert.equal(
+    isTranslatableUiSentence(
+      'Please configure another 2FA method to reduce your risk of permanent account lockout.',
+      true
+    ),
+    true
+  );
+  assert.equal(
+    isTranslatableUiSentence('Copilot code review billing will default to the organization', true),
+    true
+  );
+  assert.equal(
+    isTranslatableUiSentence('An agent-driven desktop experience built natively on GitHub.', false),
+    true
+  );
+  assert.equal(isTranslatableUiSentence('wndi1130-dot/github-ko-turbo', false), false);
+  assert.equal(isTranslatableUiSentence('GHSA-xqc2-xf4c-x3h3', false), false);
+  assert.equal(isTranslatableUiSentence('© 2026 GitHub, Inc.', false), false);
+  assert.equal(isTranslatableUiSentence('React', false), false);
+  assert.equal(isTranslatableUiSentence('이미 한글 안내 문구입니다.', true), false);
 });

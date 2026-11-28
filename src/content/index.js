@@ -173,19 +173,19 @@ function startObserver() {
         const nodes = Array.from(pendingRoots);
         pendingRoots.clear();
 
-        let sawMarkdownOrAbout = false;
+        let sawContentCandidate = false;
         fsm.runGuardedMutation(() => {
           for (let i = 0; i < nodes.length; i += 1) {
             const node = nodes[i];
             if (!node.isConnected) continue;
             domTranslator.translateSubtree(node, settings);
-            if (
-              !sawMarkdownOrAbout &&
-              node.nodeType === 1 &&
-              (node.matches?.('.markdown-body, [class*="sidebarSection__"]') ||
-                node.querySelector?.('.markdown-body, [class*="description__"], [data-testid="issue-title"]'))
-            ) {
-              sawMarkdownOrAbout = true;
+            if (!sawContentCandidate && node.nodeType === 1) {
+              if (
+                node.matches?.('.markdown-body, [class*="sidebarSection__"], .flash, [role="alert"], aside, [class*="changelog"]') ||
+                node.querySelector?.('.markdown-body, [class*="description__"], [data-testid="issue-title"], .flash, [role="alert"], textarea[placeholder]')
+              ) {
+                sawContentCandidate = true;
+              }
             }
           }
         });
@@ -194,7 +194,7 @@ function startObserver() {
         if (!document.querySelector('.ghko-hud')) {
           syncHud();
         }
-        if (sawMarkdownOrAbout) {
+        if (sawContentCandidate) {
           scheduleContentScan(gen, 80);
         }
       });
@@ -314,6 +314,7 @@ function attachChromeListeners() {
     if (
       prev.glossaryMode !== settings.glossaryMode ||
       prev.translateUI !== settings.translateUI ||
+      prev.translateUiSentences !== settings.translateUiSentences ||
       prev.translateRelativeTime !== settings.translateRelativeTime ||
       prev.translateAbout !== settings.translateAbout ||
       prev.translateReadme !== settings.translateReadme ||

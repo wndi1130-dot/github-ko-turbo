@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   enabled: true,
   glossaryMode: 'dev', // 'dev' | 'easy'
   translateUI: true,
+  translateUiSentences: true, // Tier 1.5: auto-translate unmatched UI banners, changelogs, notices
   translateRelativeTime: true,
   translateAbout: true,
   translateReadme: true,
@@ -125,8 +126,16 @@ const UI_IGNORE_SELECTORS = [
   '[data-testid="search-bar"]',
   '[data-testid="list-view-search-input"]',
   '[role="combobox"]',
-  // Topic tags (leave tech keywords like react, javascript untouched)
+  // Topic tags & language/branch chips (leave tech names untouched)
   '.topic-tag',
+  '[itemprop="programmingLanguage"]',
+  '.branch-name',
+  '.commit-ref',
+  '.head-ref',
+  '.base-ref',
+  '.css-truncate-target.user',
+  '.file-header .file-info a',
+  '.ActionListItem-label code',
 ];
 
 const UI_IGNORE_SELECTOR = UI_IGNORE_SELECTORS.join(',');
@@ -325,6 +334,8 @@ const COMMON_UI = {
   'Sign in': '로그인',
   'Sign up': '회원가입',
   'Sign out': '로그아웃',
+  'Skip to content': '본문으로 건너뛰기',
+  'Reload': '새로고침',
   'Dashboard': '대시보드',
   'Home': '홈',
   'Homepage': '홈페이지',
@@ -343,13 +354,26 @@ const COMMON_UI = {
   'Enterprise': '엔터프라이즈',
   'Enterprises': '엔터프라이즈',
   'Pricing': '요금제',
+  'Marketplace': '마켓플레이스',
   'Search': '검색',
   'Search or jump to...': '검색 또는 이동...',
   'Search or jump to, type / to search': '검색 또는 이동 (/ 키로 검색)',
   'Type / to search': '/ 키로 검색',
+  'to search': '키로 검색',
   'Create new...': '새로 만들기...',
   'Create new': '새로 만들기',
   'New': '새로 만들기',
+  'New repository': '새 리포지토리',
+  'Import repository': '리포지토리 가져오기',
+  'New codespace': '새 Codespace',
+  'New gist': '새 Gist',
+  'New organization': '새 조직',
+  'New project': '새 프로젝트',
+  'Set status': '상태 설정',
+  'Your Copilot': '내 Copilot',
+  'GitHub Docs': 'GitHub 문서',
+  'GitHub Support': 'GitHub 지원',
+  'GitHub Community': 'GitHub 커뮤니티',
   'Notifications': '알림',
   'Unread': '읽지 않음',
   'Inbox': '받은 편지함',
@@ -787,11 +811,60 @@ const COMMON_UI = {
   'Archive this repository': '이 리포지토리 보관(아카이브)',
   'Delete this repository': '이 리포지토리 삭제',
 
-  // Profile & Dashboard
+  // Profile & Dashboard (including 2026 logged-in dashboard & Copilot workspace)
+  'Ask anything or type @ to add context': '무엇이든 물어보거나 @를 입력해 컨텍스트를 추가하세요',
+  'Ask': '질문',
+  'All repositories': '모든 리포지토리',
+  'Auto': '자동',
+  'Debug': '디버그',
+  'Agent': '에이전트',
+  'Create issue': '이슈 생성',
+  'Write code': '코드 작성',
+  'The GitHub Copilot app': 'GitHub Copilot 앱',
+  'Download for Windows': 'Windows용 다운로드',
+  'Download for macOS': 'macOS용 다운로드',
+  'Download for Linux': 'Linux용 다운로드',
+  'View 2FA settings': '2단계 인증(2FA) 설정 보기',
+  'Latest from our changelog': '최신 변경 로그(Changelog)',
+  'View changelog': '변경 로그 보기',
+  'View changelog →': '변경 로그 보기 →',
+  'Recent repositories': '최근 리포지토리',
+  'Your teams': '내 팀',
+  'Opened by': '열음:',
+  'Created by': '작성:',
+  'Closed by': '닫음:',
+  'Merged by': '병합:',
+  'Assigned to': '담당:',
+  'Reviewed by': '리뷰:',
+  'Updated': '업데이트:',
+  'Created': '생성:',
   'Follow': '팔로우',
   'Unfollow': '언팔로우',
+  'follower': '팔로워',
   'followers': '팔로워',
   'following': '팔로잉',
+  'Block or report user': '사용자 차단 또는 신고',
+  'Block user': '사용자 차단',
+  'Report abuse': '악용 사례 신고',
+  'Add an optional note': '선택 메모 추가',
+  'Contribution Graph': '기여 그래프',
+  'Day of Week': '요일',
+  'Learn how we count contributions': '기여도 집계 방식 알아보기',
+  'Less': '적음',
+  'No contributions.': '기여 없음',
+  'Low contributions.': '기여 적음',
+  'Medium-low contributions.': '기여 다소 적음',
+  'Medium-high contributions.': '기여 다소 많음',
+  'High contributions.': '기여 많음',
+  'Select type': '유형 선택',
+  'Sources': '직접 만든 항목',
+  'Archived': '보관됨',
+  'Can be sponsored': '후원 가능',
+  'Mirrors': '미러',
+  'Templates': '템플릿',
+  'Select language': '언어 선택',
+  'Select order': '정렬 선택',
+  'Last updated': '최근 업데이트순',
   'Achievements': '업적',
   'Organizations': '조직',
   'Pinned': '고정된 리포지토리',
@@ -807,12 +880,200 @@ const COMMON_UI = {
   'Explore repositories': '리포지토리 탐색',
   'Find a repository...': '리포지토리 찾기...',
   'Language': '언어',
+  'Language:': '언어:',
   'All languages': '모든 언어',
+  'More languages...': '더 많은 언어...',
   'Date range': '기간',
+  'Date range:': '기간:',
+  'Built by': '제작:',
   'Today': '오늘',
   'This week': '이번 주',
   'This month': '이번 달',
   'Spoken Language': '사용 언어',
+  'Spoken Language:': '사용 언어:',
+  'Any': '전체',
+  'Select a spoken language': '사용 언어 선택',
+  'Filter spoken languages': '사용 언어 필터링',
+  'Filter languages': '프로그래밍 언어 필터링',
+
+  // Commits, Branches, Tags, Security, Pulse, Actions, PR Files Changed
+  'Branch selector': '브랜치 선택',
+  'User selector': '작성자 선택',
+  'All users': '모든 작성자',
+  'Datepicker': '날짜 선택',
+  'All time': '전체 기간',
+  'Commit history': '커밋 기록',
+  'Stale': '오래됨',
+  'Check status': '검사 상태',
+  'Behind': '뒤처짐',
+  'Ahead': '앞섬',
+  'Pull request': '풀 리퀘스트',
+  'Action menu': '작업 메뉴',
+  'Active branches': '활성 브랜치',
+  'View more branches': '브랜치 더 보기',
+  'Search branches...': '브랜치 검색...',
+  'Partially verified': '부분 인증됨',
+  'verified signature': '인증된 서명',
+  'Notes': '노트',
+  'Learn about vigilant mode': '엄격 서명 모드 알아보기',
+  'Report a vulnerability': '취약점 제보',
+  'Critical': '치명적',
+  'High': '높음',
+  'Moderate': '보통',
+  'Low': '낮음',
+  'Repository insights': '리포지토리 인사이트',
+  'Period:': '기간:',
+  '24 hours': '24시간',
+  '3 days': '3일',
+  '1 week': '1주',
+  '1 month': '1개월',
+  'Active pull requests': '활성 풀 리퀘스트',
+  'Active issues': '활성 이슈',
+  'Merged pull requests': '병합된 풀 리퀘스트',
+  'Open pull requests': '열린 풀 리퀘스트',
+  'Closed issues': '닫힌 이슈',
+  'New issues': '새 이슈',
+  'Top committers': '주요 커미터',
+  'Filter workflow runs': '워크플로 실행 필터링',
+  'Workflow': '워크플로',
+  'Scheduled': '예약 실행',
+  'Action required': '조치 필요',
+  'completed': '완료됨',
+  'completed successfully:': '성공적으로 완료:',
+  'Copy Markdown': '마크다운 복사',
+  'All reactions': '모든 반응',
+  'Loading status checks...': '상태 검사 불러오는 중...',
+  'This branch has not been deployed': '이 브랜치는 아직 배포되지 않았습니다',
+  'No deployments': '배포 없음',
+  'No reviews': '리뷰 없음',
+  'Sign up for free': '무료 회원가입',
+  'Sign in to comment': '로그인하여 댓글 작성',
+  'Already on GitHub?': '이미 GitHub 계정이 있나요?',
+  'Changes from': '변경 범위:',
+  'all commits': '모든 커밋',
+  'Show all changes': '모든 변경 사항 보기',
+  'Select commit': '커밋 선택',
+  'File filter': '파일 필터',
+  'Filter by extension': '확장자로 필터링',
+  'Viewed files': '확인한 파일',
+  'Viewed': '확인함',
+  'Clear filters': '필터 초기화',
+  'Conversations': '대화',
+  'Retry': '다시 시도',
+  'Jump to': '이동',
+  'Jump to file': '파일로 이동',
+  'Diff view': 'Diff 보기 방식',
+  'Unified': '통합 보기',
+  'Split': '분할 보기',
+  'Hide whitespace': '공백 변경 숨기기',
+  'Apply and reload': '적용 및 새로고침',
+  'Show comments': '댓글 표시',
+  'Delete file': '파일 삭제',
+  'Open in desktop': '데스크톱에서 열기',
+  'Filter changed files': '변경된 파일 검색',
+  'Approve': '승인',
+  'Request changes': '변경 요청',
+  'Pending': '대기 중',
+  'Start a review': '리뷰 시작',
+  'Finish your review': '리뷰 완료',
+  'Add single comment': '단일 댓글 추가',
+  'Resolve conversation': '대화 해결됨으로 표시',
+  'Outdated': '이전 변경 사항',
+  'All checks have passed': '모든 검사를 통과했습니다',
+  'Some checks were not successful': '일부 검사가 실패했습니다',
+  'Merging is blocked': '병합이 차단되었습니다',
+
+  // Search, Marketplace, Account Settings
+  'Featured': '추천',
+  'Apps': '앱',
+  'All apps': '모든 앱',
+  'All actions': '모든 액션',
+  'Agent apps': '에이전트 앱',
+  'AI Assisted': 'AI 지원',
+  'Code review': '코드 리뷰',
+  'Code search': '코드 검색',
+  'Continuous integration': '지속적 통합(CI)',
+  'Dependency management': '의존성 관리',
+  'Deployment': '배포',
+  'Monitoring': '모니터링',
+  'Project management': '프로젝트 관리',
+  'Publishing': '배포/게시',
+  'Recently added': '최근 추가됨',
+  'Testing': '테스트',
+  'Utilities': '유틸리티',
+  'Recommended': '추천',
+  'Create extension': '확장 만들기',
+  'Search Marketplace': '마켓플레이스 검색',
+  'Search for apps and actions': '앱 및 액션 검색',
+  'Filter by': '필터 기준',
+  'Filter:': '필터:',
+  'Sort by:': '정렬 기준:',
+  'Advanced': '고급',
+  'Advanced search': '고급 검색',
+  'Owner': '소유자',
+  'Size': '크기',
+  'Number of followers': '팔로워 수',
+  'Number of forks': '포크 수',
+  'Number of stars': '스타 수',
+  'Date created': '생성 날짜',
+  'Date pushed': '최근 푸시 날짜',
+  'Topic': '토픽',
+  'View topic': '토픽 보기',
+  'AI resources': 'AI 리소스',
+  'Public profile': '공개 프로필',
+  'Account': '계정',
+  'Billing and plans': '결제 및 요금제',
+  'Emails': '이메일',
+  'Password and authentication': '비밀번호 및 인증',
+  'Sessions': '세션',
+  'SSH and GPG keys': 'SSH 및 GPG 키',
+  'Moderation': '관리',
+  'Saved replies': '저장된 답글',
+  'Scheduled reminders': '예약 알림',
+  'Applications': '애플리케이션',
+  'Developer settings': '개발자 설정',
+  'Personal access tokens': '개인 액세스 토큰',
+  'OAuth Apps': 'OAuth 앱',
+  'GitHub Apps': 'GitHub 앱',
+
+  // Months & Weekdays (Contribution graph / calendars)
+  'January': '1월',
+  'February': '2월',
+  'March': '3월',
+  'April': '4월',
+  'May': '5월',
+  'June': '6월',
+  'July': '7월',
+  'August': '8월',
+  'September': '9월',
+  'October': '10월',
+  'November': '11월',
+  'December': '12월',
+  'Jan': '1월',
+  'Feb': '2월',
+  'Mar': '3월',
+  'Apr': '4월',
+  'Jun': '6월',
+  'Jul': '7월',
+  'Aug': '8월',
+  'Sep': '9월',
+  'Oct': '10월',
+  'Nov': '11월',
+  'Dec': '12월',
+  'Sunday': '일요일',
+  'Monday': '월요일',
+  'Tuesday': '화요일',
+  'Wednesday': '수요일',
+  'Thursday': '목요일',
+  'Friday': '금요일',
+  'Saturday': '토요일',
+  'Sun': '일',
+  'Mon': '월',
+  'Tue': '화',
+  'Wed': '수',
+  'Thu': '목',
+  'Fri': '금',
+  'Sat': '토',
 
   // Footer & Misc errors
   'Footer': '푸터',
@@ -912,6 +1173,93 @@ for (const [k, v] of EASY_MAP.entries()) {
  * Each rule only executes its regex if `hint` substring exists (case-insensitive).
  */
 const DYNAMIC_RULES = [
+  {
+    hint: 'Good ',
+    re: /^Good (morning|afternoon|evening),\s*(.+)!$/i,
+    fn: (_, part, user) => {
+      const greeting = { morning: '좋은 아침이에요', afternoon: '좋은 오후예요', evening: '좋은 저녁이에요' }[
+        part.toLowerCase()
+      ];
+      return `${greeting}, ${user}님!`;
+    },
+  },
+  {
+    hint: 'Optimized for:',
+    re: /^Optimized for:\s*(.+)$/i,
+    fn: (_, mode) => {
+      const m = { balance: '균형', speed: '속도', quality: '품질', accuracy: '정확도' }[mode.trim().toLowerCase()];
+      return `최적화: ${m || mode.trim()}`;
+    },
+  },
+  {
+    hint: 'Auto-refresh:',
+    re: /^Auto-refresh:\s*(.+)$/i,
+    fn: (_, interval) => `자동 새로고침: ${interval}`,
+  },
+  {
+    hint: 'Lines changed:',
+    re: /^Lines changed:\s*([\d,]+)\s+additions?\s*&\s*([\d,]+)\s+deletions?$/i,
+    fn: (_, add, del) => `변경된 줄: +${add} 추가 · -${del} 삭제`,
+  },
+  {
+    hint: 'changes:',
+    re: /^([\d,]+)\s+changes?:\s*([\d,]+)\s+additions?\s*&\s*([\d,]+)\s+deletions?$/i,
+    fn: (_, total, add, del) => `${total}줄 변경: +${add} 추가 · -${del} 삭제`,
+  },
+  {
+    hint: 'wants to merge',
+    re: /^wants to merge\s+([\d,]+)\s+commits?\s+into$/i,
+    fn: (_, n) => `${n}개 커밋을 다음 브랜치로 병합 요청:`,
+  },
+  {
+    hint: 'participant',
+    re: /^([\d,]+)\s+participants?$/i,
+    fn: (_, n) => `참여자 ${n}명`,
+  },
+  {
+    hint: 'file type',
+    re: /^All\s+(\d+)\s+file types?\s+selected$/i,
+    fn: (_, n) => `파일 유형 ${n}개 모두 선택됨`,
+  },
+  {
+    hint: 'Created ',
+    re: /^Created\s+([\d,]+)\s+commits?\s+in\s+([\d,]+)\s+repositor(?:y|ies)$/i,
+    fn: (_, c, r, mode) =>
+      mode === 'easy' ? `저장소 ${r}곳에 변경 기록 ${c}개 작성` : `리포지토리 ${r}곳에 커밋 ${c}개 작성`,
+  },
+  {
+    hint: 'Created ',
+    re: /^Created\s+([\d,]+)\s+repositor(?:y|ies)$/i,
+    fn: (_, r, mode) => (mode === 'easy' ? `저장소 ${r}개 생성` : `리포지토리 ${r}개 생성`),
+  },
+  {
+    hint: 'that received ',
+    re: /^that received\s+([\d,]+)\s+comments?$/i,
+    fn: (_, n) => `(댓글 ${n}개)`,
+  },
+  {
+    hint: 'This contribution was made on ',
+    re: /^This contribution was made on\s+([A-Z][a-z]{2})\s+(\d{1,2})$/,
+    fn: (_, mon, day) => `${MONTH_MAP[mon] || mon} ${day}일에 기록된 기여`,
+  },
+  {
+    hint: 'Block or report ',
+    re: /^Block or report (.+)$/,
+    fn: (_, user) => `${user} 차단 또는 신고`,
+  },
+  {
+    hint: 'stars today',
+    re: /^([\d,]+)\s+stars?\s+today$/i,
+    fn: (_, n, mode) => (mode === 'easy' ? `오늘 즐겨찾기 ${n}개` : `오늘 스타 ${n}개`),
+  },
+  {
+    hint: 'stars this ',
+    re: /^([\d,]+)\s+stars?\s+this\s+(week|month)$/i,
+    fn: (_, n, unit, mode) => {
+      const p = unit.toLowerCase() === 'week' ? '이번 주' : '이번 달';
+      return mode === 'easy' ? `${p} 즐겨찾기 ${n}개` : `${p} 스타 ${n}개`;
+    },
+  },
   {
     hint: 'lines',
     re: /^([\d,]+)\s+lines?\s*\(([\d,]+)\s+loc\)\s*·\s*(.+)$/i,
@@ -1080,7 +1428,39 @@ const DYNAMIC_RULES = [
     re: /^(just now|now)$/i,
     fn: () => '방금',
   },
+  // Date formats: "Nov 28, 2026", "on Feb 6, 2024", "on Sep 10", "Nov 28"
+  {
+    hint: ' ',
+    re: /^(?:on\s+)?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2}),\s+(\d{4})$/,
+    fn: (_, mon, day, yr) => `${yr}년 ${MONTH_MAP[mon] || mon} ${day}일`,
+  },
+  {
+    hint: ' ',
+    re: /^(?:on\s+)?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})$/,
+    fn: (_, mon, day) => `${MONTH_MAP[mon] || mon} ${day}일`,
+  },
+  {
+    hint: ' – ',
+    re: /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),\s+(\d{4})\s*–\s*(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),\s+(\d{4})$/,
+    fn: (_, m1, d1, y1, m2, d2, y2) =>
+      `${y1}년 ${FULL_MONTH_MAP[m1] || m1} ${d1}일 – ${y2}년 ${FULL_MONTH_MAP[m2] || m2} ${d2}일`,
+  },
 ];
+
+const FULL_MONTH_MAP = {
+  January: '1월',
+  February: '2월',
+  March: '3월',
+  April: '4월',
+  May: '5월',
+  June: '6월',
+  July: '7월',
+  August: '8월',
+  September: '9월',
+  October: '10월',
+  November: '11월',
+  December: '12월',
+};
 
 const MONTH_MAP = {
   Jan: '1월',
@@ -1163,8 +1543,8 @@ function translateUiText(rawText, glossaryMode = 'dev') {
   const [, lead, coreRaw, trail] = match;
   if (!coreRaw) return null;
 
-  // Normalize internal newlines/multiple spaces for dictionary lookup
-  const core = coreRaw.replace(/\s+/g, ' ');
+  // Normalize internal newlines/multiple spaces and Unicode ellipsis (… -> ...) for lookup
+  const core = coreRaw.replace(/\s+/g, ' ').replace(/…/g, '...');
   if (core.length > 140) return null;
 
   const exactMap = glossaryMode === 'easy' ? EASY_MAP : DEV_MAP;
@@ -1475,6 +1855,58 @@ class DomUiTranslator {
   }
 
   /**
+   * Context-sensitive UI translation override for ambiguous short English labels:
+   * - "Type" next to <kbd>/</kbd> ("Type / to search") -> "" (paired with "to search" -> "키로 검색")
+   * - "New" inside a badge/label (non-button/non-link span) -> "신규" instead of "새로 만들기"
+   */
+  _translateWithContext(node, sourceText, glossaryMode) {
+    const trimmed = sourceText.trim();
+    const parent = node.parentElement;
+
+    if (trimmed === 'Type' && parent) {
+      const nextEl = node.nextSibling?.nodeType === 1 ? node.nextSibling : parent.nextElementSibling;
+      const parentText = (parent.closest?.('button, a, div, span')?.textContent || '').toLowerCase();
+      if (
+        nextEl?.tagName === 'KBD' ||
+        parent.querySelector?.('kbd') ||
+        parentText.includes('to search') ||
+        parentText.includes('키로 검색')
+      ) {
+        // Turn "Type [/] to search" cleanly into "[/] 키로 검색"
+        return '';
+      }
+    }
+
+    if (trimmed === 'New' && parent) {
+      const cls = typeof parent.className === 'string' ? parent.className : '';
+      const isBadge =
+        /label|badge|pill|counter|tag/i.test(cls) ||
+        (parent.tagName === 'SPAN' && !parent.closest?.('button, a'));
+      if (isBadge) {
+        const m = sourceText.match(/^(\s*)(.*?)(\s*)$/s);
+        return `${m ? m[1] : ''}신규${m ? m[3] : ''}`;
+      }
+    }
+
+    // Compound metadata lines like "wndi1130-dot/repo#1 · Opened by wndi1130-dot · Updated "
+    if (
+      trimmed.length <= 140 &&
+      /\b(Opened by|Created by|Closed by|Merged by)\b|(?:^|·\s*)(Updated|Created)\b/.test(trimmed)
+    ) {
+      const replaced = sourceText
+        .replace(/\bOpened by\b/g, '열음:')
+        .replace(/\bCreated by\b/g, '작성:')
+        .replace(/\bClosed by\b/g, '닫음:')
+        .replace(/\bMerged by\b/g, '병합:')
+        .replace(/(^|[·•]\s*)Updated\b/g, '$1업데이트')
+        .replace(/(^|[·•]\s*)Created\b/g, '$1생성');
+      if (replaced !== sourceText) return replaced;
+    }
+
+    return translateUiText(sourceText, glossaryMode);
+  }
+
+  /**
    * Translates a single TextNode in-place if it matches our UI dictionary.
    */
   translateTextNode(node, glossaryMode) {
@@ -1512,13 +1944,13 @@ class DomUiTranslator {
     if (isCodeOrIdentifierLike(sourceText)) {
       // Exception: single-word known UI words like "Code", "Fork", "Star", "Tags" are handled
       // only if dictionary explicitly has them; otherwise skip identifiers.
-      const exactHit = translateUiText(sourceText, glossaryMode);
-      if (!exactHit) return false;
+      const exactHit = this._translateWithContext(node, sourceText, glossaryMode);
+      if (exactHit === null || exactHit === undefined) return false;
       return this._applyTextTranslation(node, sourceText, exactHit);
     }
 
-    const translated = translateUiText(sourceText, glossaryMode);
-    if (!translated) {
+    const translated = this._translateWithContext(node, sourceText, glossaryMode);
+    if (translated === null || translated === undefined) {
       // If mode switched and no longer translates, ensure original is shown
       if (rec && current === rec.translated) {
         node.nodeValue = rec.original;
@@ -1800,16 +2232,62 @@ const TITLE_SELECTORS = [
   'bdi.js-issue-title',
 ];
 
+// Additional selectors excluded from Tier 1.5 auto UI-sentence fallback so user-authored
+// titles, workflow names, branch refs, and repo/PR links are never unexpectedly altered.
+const UI_PROSE_EXTRA_EXCLUDE = [
+  '[data-testid="issue-pr-title-link"]',
+  '.js-navigation-open.markdown-title',
+  '[itemprop="name codeRepository"]',
+  'a[href*="/actions/workflows/"]',
+  'a[href*="/actions/runs/"]',
+  'a[href*="/commit/"]',
+  'a[href*="/pull/"]',
+  'a[href*="/issues/"]',
+  'a[href*="/discussions/"]',
+  '.js-issue-row a.Link--primary',
+  'relative-time',
+  'time',
+  'kbd',
+].join(',');
+
+const BANNER_OR_FEED_SELECTOR =
+  '.flash, [role="alert"], [class*="Banner"], [class*="banner"], .js-notice, [class*="Notice"], [class*="changelog"], [class*="Changelog"], aside, [class*="promo"], [class*="Promo"]';
+
+/**
+ * Pure predicate deciding whether an unmatched UI TextNode is a genuine natural-language
+ * English UI sentence (e.g. 2FA alert banner, changelog entry, Copilot card subtitle,
+ * settings help text) safe to translate in-place with caching.
+ */
+function isTranslatableUiSentence(rawText, inHighSignalContainer = false) {
+  if (typeof rawText !== 'string') return false;
+  const t = rawText.replace(/\s+/g, ' ').trim();
+  const minLen = inHighSignalContainer ? 10 : 16;
+  if (t.length < minLen || t.length > 520) return false;
+  if (isMostlyKorean(t)) return false;
+  if (isCodeOrIdentifierLike(t)) return false;
+  if (/^©\s*\d{4}\s+GitHub/i.test(t)) return false;
+  if (/^GHSA-[a-z0-9-]+$/i.test(t)) return false;
+  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(#\d+)?$/.test(t)) return false;
+  if (!shouldTranslateProse(t)) return false;
+
+  // Require enough English words so proper nouns / brand names are skipped
+  const words = t.match(/[A-Za-z][A-Za-z'-]{1,}/g) || [];
+  const minWords = inHighSignalContainer ? 2 : 3;
+  if (words.length < minWords) return false;
+
+  return true;
+}
+
 class SmartContentTranslator {
   constructor(fsm) {
     this.fsm = fsm;
     this.settings = null;
     this.localMemoryCache = new Map();
 
-    // Active translated markdown blocks for instant restore
-    // Map<Element, { mode: 'replace'|'bilingual', originalNodes?: Node[], bilingualEl?: Element, originalText?: string, textNode?: Text }>
+    // Active translated markdown blocks & UI prose nodes for instant restore
+    // Map<Node, { mode: 'replace'|'bilingual'|'textnode'|'attr', ... }>
     this.translatedBlocks = new Map();
-    // Elements queued or currently translating in current generation
+    // Elements/TextNodes queued or currently translating in current generation
     this.pendingElements = new WeakSet();
     // Section control bars inserted above .markdown-body
     this.sectionBars = new Map(); // Map<Element (markdownBody), Element (bar)>
@@ -1905,7 +2383,11 @@ class SmartContentTranslator {
     if (rec.bilingualEl && rec.bilingualEl.isConnected) {
       rec.bilingualEl.remove();
     }
-    if (rec.mode === 'textnode' && rec.textNode && rec.textNode.isConnected) {
+    if (rec.mode === 'attr' && el && el.isConnected && rec.attrName) {
+      if (el.getAttribute(rec.attrName) === rec.translatedText) {
+        el.setAttribute(rec.attrName, rec.originalText);
+      }
+    } else if (rec.mode === 'textnode' && rec.textNode && rec.textNode.isConnected) {
       if (rec.textNode.nodeValue === rec.translatedText) {
         rec.textNode.nodeValue = rec.originalText;
       }
@@ -1955,6 +2437,90 @@ class SmartContentTranslator {
 
     if (allowReadme || allowDocs) {
       this._scanMarkdownSections(gen, route);
+    }
+
+    // 4. Tier 1.5: Smart fallback for unmatched UI banners, changelogs, notices, card descriptions & placeholders
+    if (settings.translateUiSentences) {
+      this._scanUiSentences(gen);
+    }
+  }
+
+  _scanUiSentences(gen) {
+    if (!document.body) return;
+    const candidates = [];
+
+    // 4-a. Unmatched natural-language placeholders on inputs/textareas (e.g. Copilot prompt box)
+    const inputs = document.querySelectorAll('input[placeholder], textarea[placeholder]');
+    for (const el of inputs) {
+      if (this.translatedBlocks.has(el) || this.pendingElements.has(el)) continue;
+      if (el.closest('.ghko-hud, .ghko-section-bar, pre, code')) continue;
+      const ph = el.getAttribute('placeholder');
+      if (!isTranslatableUiSentence(ph, true)) continue;
+      this.pendingElements.add(el);
+      this._enqueueJob({
+        el,
+        kind: 'attr',
+        attrName: 'placeholder',
+        sourceText: ph.trim(),
+        rawOriginal: ph,
+        gen,
+        priority: 1,
+      });
+    }
+
+    // 4-b. Unmatched UI prose TextNodes (alerts, 2FA banners, changelog entries, card subtitles, help texts)
+    const walker = document.createTreeWalker(document.body, 4 /* SHOW_TEXT */, {
+      acceptNode: (textNode) => {
+        const p = textNode.parentElement;
+        if (!p) return 2;
+        if (SKIP_TAGS.has(p.tagName)) return 2;
+        if (p.closest(UI_IGNORE_SELECTOR)) return 2;
+        if (p.closest(UI_PROSE_EXTRA_EXCLUDE)) return 2;
+        if (this.translatedBlocks.has(textNode) || this.pendingElements.has(textNode)) return 2;
+        const val = textNode.nodeValue;
+        if (!val || val.trim().length < 10) return 2;
+        return 1;
+      },
+    });
+
+    const vh = window.innerHeight || 900;
+    let node = walker.nextNode();
+    while (node) {
+      const parent = node.parentElement;
+      if (parent && parent.isConnected) {
+        const inBannerOrFeed = Boolean(parent.closest(BANNER_OR_FEED_SELECTOR));
+        if (isTranslatableUiSentence(node.nodeValue, inBannerOrFeed)) {
+          // Skip completely hidden elements (e.g. collapsed modals/sr-only chart narration)
+          const rect = parent.getBoundingClientRect ? parent.getBoundingClientRect() : null;
+          if (!rect || (rect.width > 0 && rect.height > 0)) {
+            const inViewport = rect ? rect.top >= -120 && rect.top <= vh + 500 : true;
+            candidates.push({
+              textNode: node,
+              parent,
+              rawOriginal: node.nodeValue,
+              sourceText: node.nodeValue.replace(/\s+/g, ' ').trim(),
+              priority: inBannerOrFeed ? 1 : inViewport ? 2 : 3,
+            });
+          }
+        }
+      }
+      node = walker.nextNode();
+      if (candidates.length >= 60) break;
+    }
+
+    candidates.sort((a, b) => a.priority - b.priority);
+    for (const c of candidates.slice(0, 45)) {
+      if (this.translatedBlocks.has(c.textNode) || this.pendingElements.has(c.textNode)) continue;
+      this.pendingElements.add(c.textNode);
+      this._enqueueJob({
+        el: c.textNode,
+        kind: 'textnode',
+        textNode: c.textNode,
+        sourceText: c.sourceText,
+        rawOriginal: c.rawOriginal,
+        gen,
+        priority: c.priority,
+      });
     }
   }
 
@@ -2438,6 +3004,20 @@ class SmartContentTranslator {
     if (isMostlyKorean(job.sourceText)) return;
 
     this.fsm.runGuardedMutation(() => {
+      if (job.kind === 'attr') {
+        if (!job.el || !job.el.isConnected) return;
+        job.el.setAttribute(job.attrName, translatedText);
+        job.el.setAttribute('data-ghko-translated', '1');
+        this.translatedBlocks.set(job.el, {
+          mode: 'attr',
+          attrName: job.attrName,
+          originalText: job.rawOriginal,
+          translatedText,
+        });
+        this.metrics.translatedBlocks = this.translatedBlocks.size;
+        return;
+      }
+
       if (job.kind === 'textnode') {
         const tn = job.textNode;
         if (!tn || !tn.isConnected) return;
@@ -2447,7 +3027,9 @@ class SmartContentTranslator {
         const trail = m ? m[3] : '';
         const finalStr = `${lead}${translatedText}${trail}`;
         tn.nodeValue = finalStr;
-        job.el.setAttribute('data-ghko-translated', '1');
+        if (job.el && job.el.setAttribute) {
+          job.el.setAttribute('data-ghko-translated', '1');
+        }
         this.translatedBlocks.set(job.el, {
           mode: 'textnode',
           textNode: tn,
@@ -2834,19 +3416,19 @@ function startObserver() {
         const nodes = Array.from(pendingRoots);
         pendingRoots.clear();
 
-        let sawMarkdownOrAbout = false;
+        let sawContentCandidate = false;
         fsm.runGuardedMutation(() => {
           for (let i = 0; i < nodes.length; i += 1) {
             const node = nodes[i];
             if (!node.isConnected) continue;
             domTranslator.translateSubtree(node, settings);
-            if (
-              !sawMarkdownOrAbout &&
-              node.nodeType === 1 &&
-              (node.matches?.('.markdown-body, [class*="sidebarSection__"]') ||
-                node.querySelector?.('.markdown-body, [class*="description__"], [data-testid="issue-title"]'))
-            ) {
-              sawMarkdownOrAbout = true;
+            if (!sawContentCandidate && node.nodeType === 1) {
+              if (
+                node.matches?.('.markdown-body, [class*="sidebarSection__"], .flash, [role="alert"], aside, [class*="changelog"]') ||
+                node.querySelector?.('.markdown-body, [class*="description__"], [data-testid="issue-title"], .flash, [role="alert"], textarea[placeholder]')
+              ) {
+                sawContentCandidate = true;
+              }
             }
           }
         });
@@ -2855,7 +3437,7 @@ function startObserver() {
         if (!document.querySelector('.ghko-hud')) {
           syncHud();
         }
-        if (sawMarkdownOrAbout) {
+        if (sawContentCandidate) {
           scheduleContentScan(gen, 80);
         }
       });
@@ -2975,6 +3557,7 @@ function attachChromeListeners() {
     if (
       prev.glossaryMode !== settings.glossaryMode ||
       prev.translateUI !== settings.translateUI ||
+      prev.translateUiSentences !== settings.translateUiSentences ||
       prev.translateRelativeTime !== settings.translateRelativeTime ||
       prev.translateAbout !== settings.translateAbout ||
       prev.translateReadme !== settings.translateReadme ||

@@ -7,7 +7,7 @@ GitHub(`github.com`)의 UI를 **0ms 로컬 사전**으로 즉시 한글화하고
 ## 10초 설치 방법
 
 ### 방법 A. Releases에서 바로 받기 (추천)
-1. [Releases](https://github.com/wndi1130-dot/github-ko-turbo/releases)에서 최신 `github-ko-turbo-v1.0.0.zip` 다운로드 후 압축 해제
+1. [Releases](https://github.com/wndi1130-dot/github-ko-turbo/releases)에서 최신 `github-ko-turbo-v1.1.0.zip` 다운로드 후 압축 해제
 2. Chrome 주소창에 `chrome://extensions` 입력
 3. 우측 상단 **개발자 모드** 켜기
 4. **압축해제된 확장 프로그램을 로드합니다** 클릭 → 압축 푼 폴더 선택
@@ -32,7 +32,10 @@ Chrome `chrome://extensions` → 개발자 모드 ON → **압축해제된 확�
   - **쉬운 한글**: 저장소 · 병합 요청(PR) · 분기 · 변경 기록 · 즐겨찾기
 - **SPA 화면 전환 무지연 대응**: Chrome `navigation` API + `turbo:render`/`turbo:load`/`turbo:frame-load` + rAF 배칭 `MutationObserver`
 
-### 2. Tier 2 — 코드 보호 스마트 본문 번역
+### 2. Tier 1.5 — 미등록 UI 배너 · 체인지로그 · 안내문 자동 캐시 번역
+- 고정 사전에 없는 **2FA 경고 배너, 최신 변경 로그(Changelog), Copilot 카드 설명, 트렌딩·마켓플레이스·검색 설명, 설정 안내문**까지 코드·파일명·리포명·유저명을 제외한 자연어 문장만 자동 감지해 `TextNode` 제자리 치환 + 14일 영구 캐시
+
+### 3. Tier 2 — 코드 보호 스마트 본문 번역
 - **대상**: 리포지토리 소개(About), README, 이슈·PR 제목 및 본문, 릴리스 노트, (선택) 이슈/PR 목록 제목
 - **강력한 보호 구역**: `<pre>`, `<code>`, 인라인 코드, 링크 `href`, 파일 트리/파일명, 커밋 메시지, GitHub QueryBuilder 검색 연산자(`is:issue state:open`), 리포지토리 브랜드 `<h1>` 제목
 - **README 표준 헤딩 0ms 로컬 사전**: `Documentation`(문서), `Installation`(설치), `Getting Started`(시작하기), `Usage`(사용법) 등 자주 오역되는 40+ 개발 섹션 제목을 로컬에서 즉시 처리
@@ -41,7 +44,7 @@ Chrome `chrome://extensions` → 개발자 모드 ON → **압축해제된 확�
   - 14일 영구 캐시(`chrome.storage.local`) + 메모리 LRU + 동시 요청 중복 병합 + 서킷 브레이커(`CLOSED → OPEN → HALF_OPEN`)
   - Chrome 138+ 온디바이스 `Translator` API 우선 지원 (팝업에서 원클릭 모델 다운로드 가능) + 무키 MV3 Service Worker 자동 폴백
 
-### 3. 단축키 & UI 컨트롤
+### 4. 단축키 & UI 컨트롤
 
 | 조작 | 동작 |
 |---|---|
