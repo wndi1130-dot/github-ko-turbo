@@ -273,14 +273,14 @@ function shouldTranslateProse(text) {
 
 /**
  * Mask protected inline tokens (backtick code, URLs, @mentions, #issue refs,
- * repo/path tokens) before sending prose to machine translation, then restore
- * them cleanly afterward.
+ * repo/path tokens, and case-sensitive tech brand proper nouns like "React", "Next.js")
+ * before sending prose to machine translation, then restore them cleanly afterward.
  *
- * Uses resilient numeric bracket placeholders `[[0]]` which machine translators
+ * Uses resilient numeric bracket placeholders `[[GHKO_0]]` which machine translators
  * reliably preserve without altering spacing or semantics.
  */
 const PROTECTED_TOKEN_RE =
-  /(`[^`\n]+`|https?:\/\/[^\s<>()]+|@[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?|\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:#\d+)?|(?<![A-Za-z0-9])#\d+\b)/g;
+  /(`[^`\n]+`|https?:\/\/[^\s<>()]+|@[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?|\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:#\d+)?|(?<![A-Za-z0-9])#\d+\b|\b(?:React Native|React Compiler|React Server Components|React|Next\.js|TypeScript|JavaScript|Node\.js|GitHub Actions|GitHub Copilot|GitHub|Copilot|GraphQL|Playwright|Tailwind CSS|WebAssembly|Webpack|Turbopack|Vite|Docker|Kubernetes|PostgreSQL|SQLite|ESLint|Prettier|DevTools)\b)/g;
 
 function maskProtectedTokens(text) {
   const tokens = [];
@@ -520,6 +520,11 @@ const COMMON_UI = {
   'Upload files': '파일 업로드',
   'Local': '로컬',
   'Clone': '복제(Clone)',
+  'Clone using the web URL.': '웹 URL을 사용하여 복제하세요.',
+  'Clone with HTTPS url': 'HTTPS URL로 복제',
+  'Clone using a password-protected SSH key.': 'SSH 키를 사용하여 복제하세요.',
+  'Work fast with our official CLI.': '공식 GitHub CLI로 빠르게 작업하세요.',
+  'Open in GitHub Copilot app': 'GitHub Copilot 앱에서 열기',
   'Open with GitHub Desktop': 'GitHub Desktop으로 열기',
   'Download ZIP': 'ZIP 다운로드',
   'Branches': '브랜치',
@@ -531,6 +536,10 @@ const COMMON_UI = {
   'Latest commit': '최신 커밋',
   'Open commit details': '커밋 상세 열기',
   'View commit history for this file.': '이 파일의 커밋 기록 보기',
+  'Browse files': '파일 찾아보기',
+  'File tree': '파일 트리',
+  'commit comments': '커밋 댓글',
+  'Comments': '댓글',
   'History': '기록',
   'Files': '파일',
   'Breadcrumbs': '경로 탐색',
@@ -542,11 +551,13 @@ const COMMON_UI = {
   'Go to Branches page': '브랜치 페이지로 이동',
   'Go to Tags page': '태그 페이지로 이동',
   'Switch branches/tags': '브랜치/태그 전환',
+  'Find a branch...': '브랜치 찾기...',
   'Find or create a branch...': '브랜치 찾기 또는 생성...',
   'Find a tag': '태그 찾기',
   'View all branches': '모든 브랜치 보기',
   'View all tags': '모든 태그 보기',
   'Default': '기본',
+  'default': '기본',
   'Raw': '원본',
   'Blame': '작성자 추적(Blame)',
   'Copy raw file': '원본 파일 복사',
@@ -752,8 +763,11 @@ const COMMON_UI = {
   'Choose a tag to compare': '비교할 태그 선택',
   'Find a release': '릴리스 찾기',
   'Assets': '첨부 파일(Assets)',
+  'Source code': '소스 코드',
   'Source code (zip)': '소스 코드 (zip)',
   'Source code (tar.gz)': '소스 코드 (tar.gz)',
+  'released this': '릴리스 배포:',
+  'Read more': '더 읽기',
   'Open Actions': '액션 메뉴 열기',
   'Showing runs from all workflows': '모든 워크플로 실행 목록 표시 중',
   'All workflows': '모든 워크플로',
@@ -943,12 +957,53 @@ const COMMON_UI = {
   'Copy Markdown': '마크다운 복사',
   'All reactions': '모든 반응',
   'Loading status checks...': '상태 검사 불러오는 중...',
+  'wants to merge': '병합 요청:',
+  'commit into': '커밋 →',
+  'commits into': '커밋 →',
+  'Bot': '봇',
+  'added the': '라벨 추가:',
   'This branch has not been deployed': '이 브랜치는 아직 배포되지 않았습니다',
   'No deployments': '배포 없음',
   'No reviews': '리뷰 없음',
   'Sign up for free': '무료 회원가입',
   'Sign in to comment': '로그인하여 댓글 작성',
   'Already on GitHub?': '이미 GitHub 계정이 있나요?',
+  'Quick search': '빠른 검색',
+  'Search syntax tips': '검색 문법 팁',
+  'Pinned Discussions': '고정된 토론',
+  'Search all discussions': '모든 토론 검색',
+  'Clear': '초기화',
+  'Latest activity': '최근 활동순',
+  'Filter: Open': '필터: 열림',
+  'Filter: Closed': '필터: 닫힘',
+  'Filter: Answered': '필터: 답변됨',
+  'Filter: Unanswered': '필터: 미답변',
+  'Categories': '카테고리',
+  'Show and tell': '자랑 및 공유',
+  'Ask for help': '도움 요청',
+  'Report a problem': '문제 제보',
+  'Feedback': '피드백',
+  'Ideas': '아이디어',
+  'Polls': '투표',
+  'Announcements': '공지사항',
+  'Q&A': '질문 및 답변',
+  'Most helpful': '도움이 많이 된 사용자',
+  'Last 30 days': '최근 30일',
+  'Community links': '커뮤니티 링크',
+  'asked': '질문함',
+  'started': '시작함',
+  '· Unanswered': '· 미답변',
+  '· Answered': '· 답변됨',
+  'Unanswered': '미답변',
+  'Answered': '답변됨',
+  'Skip to contributions year list': '연도별 기여 목록으로 건너뛰기',
+  'Created a pull request in': '풀 리퀘스트 생성:',
+  'lines changed': '줄 변경됨',
+  'Some pull requests not shown.': '일부 풀 리퀘스트는 표시되지 않았습니다.',
+  'Top': '맨 위로',
+  'Original file line number': '원본 파일 줄 번호',
+  'Diff line number': 'Diff 줄 번호',
+  'Diff line change': 'Diff 변경 내용',
   'Changes from': '변경 범위:',
   'all commits': '모든 커밋',
   'Show all changes': '모든 변경 사항 보기',
@@ -1210,6 +1265,44 @@ const DYNAMIC_RULES = [
     hint: 'wants to merge',
     re: /^wants to merge\s+([\d,]+)\s+commits?\s+into$/i,
     fn: (_, n) => `${n}개 커밋을 다음 브랜치로 병합 요청:`,
+  },
+  {
+    hint: 'reacted',
+    re: /^([\d,]+)\s+(?:person|people)\s+reacted$/i,
+    fn: (_, n) => `반응 ${n}명`,
+  },
+  {
+    hint: 'other contributor',
+    re: /^(.+),\s+and\s+([\d,]+)\s+other contributors?$/i,
+    fn: (_, names, n) => `${names} 외 기여자 ${n}명`,
+  },
+  {
+    hint: 'files changed',
+    re: /^([\d,]+)\s+files?\s+changed$/i,
+    fn: (_, n) => `변경된 파일 ${n}개`,
+  },
+  {
+    hint: 'remains',
+    re: /^([\d,]+)\s+files?\s+remains?$/i,
+    fn: (_, n) => `남은 파일 ${n}개`,
+  },
+  {
+    hint: 'parent',
+    re: /^([\d,]+)\s+parents?$/i,
+    fn: (_, n) => `부모 커밋 ${n}개`,
+  },
+  {
+    hint: 'comments',
+    re: /^([\d,]+)\s+comments?$/i,
+    fn: (_, n) => `댓글 ${n}개`,
+  },
+  {
+    hint: 'other pull request',
+    re: /^Opened\s+([\d,]+)\s+other pull requests?\s+in\s+([\d,]+)\s+repositor(?:y|ies)$/i,
+    fn: (_, n, r, mode) =>
+      mode === 'easy'
+        ? `저장소 ${r}곳에 기타 병합 요청 ${n}건 열음`
+        : `리포지토리 ${r}곳에 기타 풀 리퀘스트 ${n}건 열음`,
   },
   {
     hint: 'participant',
@@ -1528,6 +1621,9 @@ const SAFE_LOWERCASE_SINGLE_WORDS = new Set([
   'committed',
   'edited',
   'yesterday',
+  'default',
+  'asked',
+  'started',
 ]);
 
 /**
@@ -1885,6 +1981,25 @@ class DomUiTranslator {
       if (isBadge) {
         const m = sourceText.match(/^(\s*)(.*?)(\s*)$/s);
         return `${m ? m[1] : ''}신규${m ? m[3] : ''}`;
+      }
+    }
+
+    // Branch/tag switcher footer: "View all " + <span>branches</span> -> "모든 브랜치 보기" style
+    if ((trimmed === 'branches' || trimmed === 'tags') && parent) {
+      const linkText = (parent.closest?.('a, button')?.textContent || '').toLowerCase();
+      if (linkText.includes('모두 보기') || linkText.includes('view all')) {
+        const m = sourceText.match(/^(\s*)(.*?)(\s*)$/s);
+        const ko = trimmed === 'branches' ? (glossaryMode === 'easy' ? '분기' : '브랜치') : '태그';
+        return `${m ? m[1] : ''}${ko}${m ? m[3] : ''}`;
+      }
+    }
+
+    // PR merge header: `react:main` "from" `user:branch` -> "←"
+    if (trimmed === 'from' && parent) {
+      const prevText = parent.textContent || '';
+      if (prevText.includes('병합') || prevText.includes('into') || prevText.includes('commit')) {
+        const m = sourceText.match(/^(\s*)(.*?)(\s*)$/s);
+        return `${m ? m[1] : ''}←${m ? m[3] : ''}`;
       }
     }
 
@@ -3424,8 +3539,13 @@ function startObserver() {
             domTranslator.translateSubtree(node, settings);
             if (!sawContentCandidate && node.nodeType === 1) {
               if (
-                node.matches?.('.markdown-body, [class*="sidebarSection__"], .flash, [role="alert"], aside, [class*="changelog"]') ||
-                node.querySelector?.('.markdown-body, [class*="description__"], [data-testid="issue-title"], .flash, [role="alert"], textarea[placeholder]')
+                node.matches?.(
+                  '.markdown-body, [class*="sidebarSection__"], .flash, [role="alert"], aside, [class*="changelog"], [role="dialog"]'
+                ) ||
+                node.querySelector?.(
+                  '.markdown-body, [class*="description__"], [data-testid="issue-title"], .flash, [role="alert"], textarea[placeholder], [data-testid="results-list"]'
+                ) ||
+                (node.textContent && node.textContent.trim().length >= 40)
               ) {
                 sawContentCandidate = true;
               }
@@ -3438,7 +3558,7 @@ function startObserver() {
           syncHud();
         }
         if (sawContentCandidate) {
-          scheduleContentScan(gen, 80);
+          scheduleContentScan(gen, 220);
         }
       });
     }

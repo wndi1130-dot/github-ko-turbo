@@ -62,6 +62,16 @@ test('maskProtectedTokens and unmaskProtectedTokens preserve code, URLs, mention
   assert.ok(restored.includes('#99'));
 });
 
+test('maskProtectedTokens protects technical proper nouns like React Server Components and Next.js', () => {
+  const { masked, tokens } = maskProtectedTokens('Fix React Server Components streaming in Next.js');
+  assert.ok(tokens.includes('React Server Components'));
+  assert.ok(tokens.includes('Next.js'));
+  assert.ok(!masked.includes('React'));
+  const restored = unmaskProtectedTokens(masked.replace('Fix', '수정:').replace('streaming in', '스트리밍 -'), tokens);
+  assert.ok(restored.includes('React Server Components'));
+  assert.ok(restored.includes('Next.js'));
+});
+
 test('hashTextKey is deterministic and collision-resistant across similar strings', () => {
   const a = hashTextKey('Pull requests');
   const b = hashTextKey('Pull requests');

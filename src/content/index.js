@@ -181,8 +181,13 @@ function startObserver() {
             domTranslator.translateSubtree(node, settings);
             if (!sawContentCandidate && node.nodeType === 1) {
               if (
-                node.matches?.('.markdown-body, [class*="sidebarSection__"], .flash, [role="alert"], aside, [class*="changelog"]') ||
-                node.querySelector?.('.markdown-body, [class*="description__"], [data-testid="issue-title"], .flash, [role="alert"], textarea[placeholder]')
+                node.matches?.(
+                  '.markdown-body, [class*="sidebarSection__"], .flash, [role="alert"], aside, [class*="changelog"], [role="dialog"]'
+                ) ||
+                node.querySelector?.(
+                  '.markdown-body, [class*="description__"], [data-testid="issue-title"], .flash, [role="alert"], textarea[placeholder], [data-testid="results-list"]'
+                ) ||
+                (node.textContent && node.textContent.trim().length >= 40)
               ) {
                 sawContentCandidate = true;
               }
@@ -195,7 +200,7 @@ function startObserver() {
           syncHud();
         }
         if (sawContentCandidate) {
-          scheduleContentScan(gen, 80);
+          scheduleContentScan(gen, 220);
         }
       });
     }

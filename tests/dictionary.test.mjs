@@ -91,6 +91,23 @@ test('v1.1.0 dashboard, dates, PR files, and Unicode ellipsis translate accurate
   assert.equal(translateUiText('Created 761 commits in 1 repository', 'dev'), '리포지토리 1곳에 커밋 761개 작성');
   assert.equal(translateUiText('Diff view', 'dev'), 'Diff 보기 방식');
   assert.equal(translateUiText('Hide whitespace', 'dev'), '공백 변경 숨기기');
+  // v1.2.0 deep-audit additions (dropdowns, releases, discussions, commits, profile)
+  assert.equal(translateUiText('Clone using the web URL.', 'dev'), '웹 URL을 사용하여 복제하세요.');
+  assert.equal(translateUiText('Open in GitHub Copilot app', 'dev'), 'GitHub Copilot 앱에서 열기');
+  assert.equal(translateUiText('Find a branch...', 'dev'), '브랜치 찾기...');
+  assert.equal(translateUiText('default', 'dev'), '기본');
+  assert.equal(translateUiText('Browse files', 'dev'), '파일 찾아보기');
+  assert.equal(translateUiText('4 files changed', 'dev'), '변경된 파일 4개');
+  assert.equal(translateUiText('1 parent', 'dev'), '부모 커밋 1개');
+  assert.equal(translateUiText('41 people reacted', 'dev'), '반응 41명');
+  assert.equal(translateUiText('1,372 stars today', 'dev'), '오늘 스타 1,372개');
+  assert.equal(translateUiText('Filter: Open', 'dev'), '필터: 열림');
+  assert.equal(translateUiText('Latest activity', 'dev'), '최근 활동순');
+  assert.equal(translateUiText('Search syntax tips', 'dev'), '검색 문법 팁');
+  assert.equal(
+    translateUiText('Opened 290 other pull requests in 1 repository', 'dev'),
+    '리포지토리 1곳에 기타 풀 리퀘스트 290건 열음'
+  );
 });
 
 test('route classifier identifies all major GitHub page types', () => {

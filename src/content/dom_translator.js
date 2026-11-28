@@ -84,6 +84,25 @@ export class DomUiTranslator {
       }
     }
 
+    // Branch/tag switcher footer: "View all " + <span>branches</span> -> "모든 브랜치 보기" style
+    if ((trimmed === 'branches' || trimmed === 'tags') && parent) {
+      const linkText = (parent.closest?.('a, button')?.textContent || '').toLowerCase();
+      if (linkText.includes('모두 보기') || linkText.includes('view all')) {
+        const m = sourceText.match(/^(\s*)(.*?)(\s*)$/s);
+        const ko = trimmed === 'branches' ? (glossaryMode === 'easy' ? '분기' : '브랜치') : '태그';
+        return `${m ? m[1] : ''}${ko}${m ? m[3] : ''}`;
+      }
+    }
+
+    // PR merge header: `react:main` "from" `user:branch` -> "←"
+    if (trimmed === 'from' && parent) {
+      const prevText = parent.textContent || '';
+      if (prevText.includes('병합') || prevText.includes('into') || prevText.includes('commit')) {
+        const m = sourceText.match(/^(\s*)(.*?)(\s*)$/s);
+        return `${m ? m[1] : ''}←${m ? m[3] : ''}`;
+      }
+    }
+
     // Compound metadata lines like "wndi1130-dot/repo#1 · Opened by wndi1130-dot · Updated "
     if (
       trimmed.length <= 140 &&

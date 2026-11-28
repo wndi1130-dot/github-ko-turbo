@@ -7,7 +7,7 @@ GitHub(`github.com`)의 UI를 **0ms 로컬 사전**으로 즉시 한글화하고
 ## 10초 설치 방법
 
 ### 방법 A. Releases에서 바로 받기 (추천)
-1. [Releases](https://github.com/wndi1130-dot/github-ko-turbo/releases)에서 최신 `github-ko-turbo-v1.1.0.zip` 다운로드 후 압축 해제
+1. [Releases](https://github.com/wndi1130-dot/github-ko-turbo/releases)에서 최신 `github-ko-turbo-v1.2.0.zip` 다운로드 후 압축 해제
 2. Chrome 주소창에 `chrome://extensions` 입력
 3. 우측 상단 **개발자 모드** 켜기
 4. **압축해제된 확장 프로그램을 로드합니다** 클릭 → 압축 푼 폴더 선택

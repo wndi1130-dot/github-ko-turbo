@@ -95,14 +95,14 @@ export function shouldTranslateProse(text) {
 
 /**
  * Mask protected inline tokens (backtick code, URLs, @mentions, #issue refs,
- * repo/path tokens) before sending prose to machine translation, then restore
- * them cleanly afterward.
+ * repo/path tokens, and case-sensitive tech brand proper nouns like "React", "Next.js")
+ * before sending prose to machine translation, then restore them cleanly afterward.
  *
- * Uses resilient numeric bracket placeholders `[[0]]` which machine translators
+ * Uses resilient numeric bracket placeholders `[[GHKO_0]]` which machine translators
  * reliably preserve without altering spacing or semantics.
  */
 const PROTECTED_TOKEN_RE =
-  /(`[^`\n]+`|https?:\/\/[^\s<>()]+|@[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?|\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:#\d+)?|(?<![A-Za-z0-9])#\d+\b)/g;
+  /(`[^`\n]+`|https?:\/\/[^\s<>()]+|@[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?|\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:#\d+)?|(?<![A-Za-z0-9])#\d+\b|\b(?:React Native|React Compiler|React Server Components|React|Next\.js|TypeScript|JavaScript|Node\.js|GitHub Actions|GitHub Copilot|GitHub|Copilot|GraphQL|Playwright|Tailwind CSS|WebAssembly|Webpack|Turbopack|Vite|Docker|Kubernetes|PostgreSQL|SQLite|ESLint|Prettier|DevTools)\b)/g;
 
 export function maskProtectedTokens(text) {
   const tokens = [];
