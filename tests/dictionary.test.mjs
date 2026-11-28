@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { translateUiText, translateMarkdownHeading, getDictionaryStats } from '../src/shared/dictionary.js';
+import { classifyGitHubRoute } from '../src/shared/constants.js';
+
+test('dictionary translates core GitHub UI in dev and easy modes', () => {
+  assert.equal(translateUiText('Pull requests', 'dev'), '풀 리퀘스트');
+  assert.equal(translateUiText('Pull requests', 'easy'), '병합 요청(PR)');
+  assert.equal(translateUiText('Repositories', 'dev'), '리포지토리');
+  assert.equal(translateUiText('Repositories', 'easy'), '저장소');
+  assert.equal(translateUiText('Security and quality', 'dev'), '보안 및 품질');
+  assert.equal(translateUiText('Last commit message', 'dev'), '최근 커밋 메시지');
+  assert.equal(translateUiText('Star', 'dev'), '스타');
+  assert.equal(translateUiText('Star', 'easy'), '즐겨찾기');
+});
+
+test('dictionary preserves leading and trailing whitespace', () => {
+  assert.equal(translateUiText('  Pull requests \n', 'dev'), '  풀 리퀘스트 \n');
+  assert.equal(translateUiText('\tSettings ', 'dev'), '\t설정 ');
+});
+
+test('dynamic regex rules translate variable GitHub labels accurately', () => {
+  assert.equal(
+    translateUiText('165 lines (165 loc) · 8.44 KB', 'dev'),
+    '165줄 (코드 165줄) · 8.44 KB'
+  );
+  assert.equal(translateUiText('2500+ workflow runs', 'dev'), '워크플로 실행 2500+회');
+  assert.equal(translateUiText('7/7 checks passing', 'dev'), '7/7 검사 통과');
+  assert.equal(translateUiText('3 linked pull requests', 'dev'), '연결된 풀 리퀘스트 3개');
+  assert.equal(translateUiText('3 linked pull requests', 'easy'), '연결된 병합 요청 3개');
+  assert.equal(
+    translateUiText('This branch is 5 commits ahead, 2 commits behind main.', 'dev'),
+    '이 브랜치는 main.보다 5개 커밋 앞섬, 2개 커밋 뒤처짐'
+  );
+  assert.equal(translateUiText('Filter by author acdlite', 'dev'), '작성자 acdlite(으)로 필터링');
+  assert.equal(translateUiText('3 days ago', 'dev'), '3일 전');
+  assert.equal(translateUiText('9h ago', 'dev'), '9시간 전');
+  assert.equal(translateUiText('last year', 'dev'), '작년');
+});
+
+test('unknown strings, identifiers, search operators, and empty inputs return null safely', () => {
+  assert.equal(translateUiText('', 'dev'), null);
+  assert.equal(translateUiText('   ', 'dev'), null);
+  assert.equal(translateUiText('react-dom', 'dev'), null);
+  assert.equal(translateUiText('edae846', 'dev'), null);
+  assert.equal(translateUiText('이미 한글임', 'dev'), null);
+  // Regression: lowercase GitHub search query operators must NOT be translated!
+  assert.equal(translateUiText('open', 'dev'), null);
+  assert.equal(translateUiText('state', 'dev'), null);
+  assert.equal(translateUiText('pr', 'dev'), null);
+  assert.equal(translateUiText('is', 'dev'), null);
+  // Regression: 2026 live GitHub UI labels discovered during E2E
+  assert.equal(translateUiText('Assigned to me', 'dev'), '나에게 할당됨');
+  assert.equal(translateUiText('No one assigned', 'dev'), '담당자 없음');
+  assert.equal(translateUiText('Last edited by phibr0', 'dev'), 'phibr0님이 마지막으로 수정함');
+  assert.equal(translateUiText('Last edited by', 'dev'), '마지막 수정:');
+  assert.equal(translateUiText('+ 136 releases', 'dev'), '+ 릴리스 136개 더보기');
+  assert.equal(translateUiText('+ 1,776 contributors', 'dev'), '+ 기여자 1,776명 더보기');
+  assert.equal(translateMarkdownHeading('Documentation'), '문서');
+  assert.equal(translateMarkdownHeading('Getting Started'), '시작하기');
+  assert.equal(translateMarkdownHeading('Installation'), '설치');
+  assert.equal(translateMarkdownHeading('React'), null);
+  assert.ok(getDictionaryStats().commonCount > 220);
+});
+
+test('route classifier identifies all major GitHub page types', () => {
+  assert.equal(classifyGitHubRoute('/'), 'home');
+  assert.equal(classifyGitHubRoute('/facebook/react'), 'repo_home');
+  assert.equal(classifyGitHubRoute('/facebook/react/blob/main/package.json'), 'repo_blob');
+  assert.equal(classifyGitHubRoute('/facebook/react/tree/main/packages'), 'repo_tree');
+  assert.equal(classifyGitHubRoute('/facebook/react/issues'), 'repo_issues');
+  assert.equal(classifyGitHubRoute('/facebook/react/issues/38428'), 'issue_detail');
+  assert.equal(classifyGitHubRoute('/facebook/react/pulls'), 'repo_pulls');
+  assert.equal(classifyGitHubRoute('/facebook/react/pull/38429'), 'pr_detail');
+  assert.equal(classifyGitHubRoute('/facebook/react/releases'), 'repo_releases');
+  assert.equal(classifyGitHubRoute('/facebook/react/actions'), 'repo_actions');
+  assert.equal(classifyGitHubRoute('/explore'), 'explore');
+});

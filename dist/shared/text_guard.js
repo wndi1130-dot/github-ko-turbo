@@ -1,0 +1,143 @@
+/**
+ * Text safety guards and inline code/reference protection for Tier 2 translation.
+ * Ensures source code, inline code, URLs, mentions, issue references, and already-Korean
+ * text are never corrupted or unnecessarily sent to translation backends.
+ */
+
+const HANGUL_RE = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/g;
+const LATIN_RE = /[A-Za-z]/g;
+
+/**
+ * Returns true if the string already contains substantial Korean text and
+ * does not need translation.
+ */
+export function isMostlyKorean(text) {
+  if (!text) return true;
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  const hangulMatches = trimmed.match(HANGUL_RE);
+  if (!hangulMatches) return false;
+  const latinMatches = trimmed.match(LATIN_RE);
+  const hangulCount = hangulMatches.length;
+  const latinCount = latinMatches ? latinMatches.length : 0;
+  // Already clearly Korean (allowing embedded English library/brand names)
+  if (hangulCount >= 4 && hangulCount * 2 >= latinCount) return true;
+  if (hangulCount >= 2 && latinCount === 0) return true;
+  return false;
+}
+
+/**
+ * Returns true if text looks purely like code, symbol, version, hash, filename,
+ * URL, number, or identifier that must NOT be translated.
+ */
+export function isCodeOrIdentifierLike(text) {
+  if (!text) return true;
+  const t = text.trim();
+  if (!t || t.length < 2) return true;
+
+  // Must contain at least two Latin letters
+  const latinCount = (t.match(LATIN_RE) || []).length;
+  if (latinCount < 2) return true;
+
+  // Pure URL / email / path
+  if (/^(https?:\/\/|mailto:|ssh:\/\/|git@)[^\s]+$/i.test(t)) return true;
+  if (/^[@#][A-Za-z0-9_.-]+$/.test(t)) return true;
+  if (/^[\w./-]+\.(js|mjs|cjs|ts|tsx|jsx|py|rs|go|java|cpp|c|h|hpp|rb|php|json|ya?ml|toml|md|lock|sh|bat|ps1|css|scss|html|xml|sql|env|txt|png|jpg|svg|webp)$/i.test(t)) {
+    return true;
+  }
+  // Git SHA, semver, counts like "51.9k", "v19.3.1"
+  if (/^[0-9a-f]{7,40}$/i.test(t)) return true;
+  if (/^v?\d+\.\d+(\.\d+)?([-+][\w.-]+)?$/i.test(t)) return true;
+  if (/^\d+(\.\d+)?[kKmMbB]?\+?$/.test(t)) return true;
+
+  // Single token camelCase / snake_case / kebab-case / dot.path identifier (no spaces)
+  if (!/\s/.test(t)) {
+    if (/[_./:\\]/.test(t)) return true;
+    if (/^[a-z]+[A-Z][A-Za-z0-9]*$/.test(t)) return true; // camelCase
+    if (/^[A-Z]{2,}[0-9_]*$/.test(t) && t.length <= 12 && !/^(README|LICENSE|NOTICE|ABOUT|CODE|ISSUES|ACTIONS|TAGS|RAW|NEW|OPEN|ALL|FAQ)$/.test(t)) {
+      return true;
+    }
+  }
+
+  // CLI command snippets
+  if (/^(npm|npx|yarn|pnpm|bun|git|docker|kubectl|cargo|pip|python3?|node|curl|wget|brew|apt|choco|winget)\s+/.test(t)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Decides whether a prose block (About, README paragraph, Issue title/body)
+ * should be sent to Tier 2 translation.
+ */
+export function shouldTranslateProse(text) {
+  if (!text) return false;
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (normalized.length < 4) return false;
+  if (isMostlyKorean(normalized)) return false;
+  if (isCodeOrIdentifierLike(normalized)) return false;
+
+  // Require enough alphabetic characters to be meaningful natural language
+  const latinCount = (normalized.match(LATIN_RE) || []).length;
+  if (latinCount < 3) return false;
+  // Reject JSON / object / array literals & obvious code statements outside <pre>
+  if (/^[\[{].*[\]}]$/.test(normalized) && /["':=]/.test(normalized)) return false;
+  if (/^(const|let|var|function|class|import|export|return|async|await)\s+/.test(normalized) && /[=({;]/.test(normalized)) {
+    return false;
+  }
+  // Reject heavy code punctuation density (e.g. JSON/code lines outside <pre>)
+  const codeSymbols = (normalized.match(/[{}[\];=<>\\|`]/g) || []).length;
+  if (codeSymbols > 0 && codeSymbols / normalized.length > 0.14) return false;
+
+  return true;
+}
+
+/**
+ * Mask protected inline tokens (backtick code, URLs, @mentions, #issue refs,
+ * repo/path tokens) before sending prose to machine translation, then restore
+ * them cleanly afterward.
+ *
+ * Uses resilient numeric bracket placeholders `[[0]]` which machine translators
+ * reliably preserve without altering spacing or semantics.
+ */
+const PROTECTED_TOKEN_RE =
+  /(`[^`\n]+`|https?:\/\/[^\s<>()]+|@[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?|\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:#\d+)?|(?<![A-Za-z0-9])#\d+\b)/g;
+
+export function maskProtectedTokens(text) {
+  const tokens = [];
+  const masked = String(text).replace(PROTECTED_TOKEN_RE, (match) => {
+    const idx = tokens.length;
+    tokens.push(match);
+    return `[[GHKO_${idx}]]`;
+  });
+  return { masked, tokens };
+}
+
+export function unmaskProtectedTokens(translated, tokens) {
+  if (!tokens || tokens.length === 0) return translated;
+  let result = String(translated);
+  for (let i = 0; i < tokens.length; i += 1) {
+    // Translators sometimes insert spaces around brackets or change casing
+    const flexibleRe = new RegExp(`\\[\\s*\\[\\s*GHKO[_\\s-]*${i}\\s*\\]\\s*\\]`, 'gi');
+    result = result.replace(flexibleRe, () => tokens[i]);
+  }
+  return result;
+}
+
+/**
+ * Fast, deterministic 64-bit-like hash (two 32-bit FNV-1a lanes) for cache keys.
+ */
+export function hashTextKey(text) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  const str = String(text);
+  for (let i = 0; i < str.length; i += 1) {
+    const c = str.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + i;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}_${str.length}`;
+}

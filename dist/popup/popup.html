@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GitHub 한글 터보</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="header">
+      <div class="brand">
+        <span class="logo">한</span>
+        <div>
+          <h1>GitHub 한글 터보</h1>
+          <p class="sub">0ms 로컬 UI + 코드 보호 본문 번역</p>
+        </div>
+      </div>
+      <label class="switch" title="전체 번역 켜기/끄기 (Alt+K)">
+        <input type="checkbox" id="opt-enabled" />
+        <span class="slider"></span>
+      </label>
+    </header>
+
+    <section class="card">
+      <div class="row-title">용어 스타일</div>
+      <div class="segmented" role="radiogroup" aria-label="용어 스타일">
+        <button type="button" class="seg-btn" data-mode="dev">
+          <span class="seg-title">개발자 용어</span>
+          <span class="seg-sub">리포지토리 · PR</span>
+        </button>
+        <button type="button" class="seg-btn" data-mode="easy">
+          <span class="seg-title">쉬운 한글</span>
+          <span class="seg-sub">저장소 · 병합 요청</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row-title">번역 범위</div>
+      <label class="check-row">
+        <input type="checkbox" id="opt-ui" />
+        <span>UI 메뉴 · 버튼 · 탭 (0ms 로컬)</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="opt-reltime" />
+        <span>상대 시간 (3일 전 · 툴팁 한글)</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="opt-about" />
+        <span>리포지토리 소개(About) 자동 번역</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="opt-readme" />
+        <span>README 자동 번역 (코드 블록 보호)</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="opt-issues" />
+        <span>이슈 · PR · 릴리스 본문 자동 번역</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="opt-issue-list" />
+        <span>이슈 · PR 목록 제목도 자동 번역</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="opt-bilingual" />
+        <span>원문 + 한글 병기 모드 (Alt+B)</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="opt-hud" />
+        <span>화면 우하단 미니 토글 표시</span>
+      </label>
+    </section>
+
+    <section class="card stats-card">
+      <div class="row-title">현재 상태</div>
+      <div class="stats-grid">
+        <div class="stat">
+          <span class="stat-k">UI 스캔 속도</span>
+          <strong class="stat-v" id="stat-scan">-</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-k">번역된 UI / 본문</span>
+          <strong class="stat-v" id="stat-counts">-</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-k">영구 캐시</span>
+          <strong class="stat-v" id="stat-cache">-</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-k">온디바이스 AI</span>
+          <strong class="stat-v" id="stat-ondevice">확인 중</strong>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" id="btn-retranslate">현재 탭 다시 번역</button>
+        <button type="button" class="btn btn-secondary" id="btn-clear-cache">캐시 비우기</button>
+      </div>
+      <button type="button" class="btn btn-accent hidden" id="btn-download-ondevice">
+        Chrome 온디바이스 한/영 모델 받기
+      </button>
+      <p class="hint" id="status-msg">단축키: <code>Alt+K</code> 한글/원문 · <code>Alt+B</code> 병기</p>
+    </section>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
