@@ -166,3 +166,14 @@ test('sentences ending in "branch" are translated whole or left in English', () 
   assert.equal(translateUiText('main branch', 'dev'), 'main 브랜치');
   assert.equal(translateUiText('feature/x branch', 'easy'), 'feature/x 분기');
 });
+
+test('numeric branch and tag names are not read as counts', () => {
+  for (const mode of ['dev', 'easy']) {
+    assert.equal(translateUiText('20241224 tag', mode), null);
+    assert.equal(translateUiText('2025 tag', mode), null);
+  }
+  assert.equal(translateUiText('2025 branch', 'dev'), '2025 브랜치');
+  assert.equal(translateUiText('2025 branch', 'easy'), '2025 분기');
+  assert.equal(translateUiText('1,024 Branches', 'dev'), '브랜치 1,024개');
+  assert.equal(translateUiText('0 tags', 'dev'), '태그 0개');
+});

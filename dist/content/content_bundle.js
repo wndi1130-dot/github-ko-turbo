@@ -1458,12 +1458,14 @@ const DYNAMIC_RULES = [
   },
   {
     hint: 'branch',
-    re: /^([\d,]+)\s+Branch(?:es)?$/i,
+    // Singular counts only 1: "2025 branch" is a branch named 2025.
+    re: /^([\d,]+(?=\s+Branches$)|1(?=\s+Branch$))\s+Branch(?:es)?$/i,
     fn: (_, n, mode) => (mode === 'easy' ? `분기 ${n}개` : `브랜치 ${n}개`),
   },
   {
     hint: 'tag',
-    re: /^([\d,]+)\s+Tags?$/i,
+    // Singular counts only 1: "20241224 tag" is a tag named 20241224.
+    re: /^([\d,]+(?=\s+Tags$)|1(?=\s+Tag$))\s+Tags?$/i,
     fn: (_, n) => `태그 ${n}개`,
   },
   {
@@ -2003,9 +2005,6 @@ class PageControllerFSM {
  *    to the new React value before translating again, so toggling back to English NEVER reverts stale React state!
  * 4. Localizes GitHub <relative-time> custom elements via native `lang="ko"` (Shadow DOM + tooltip localized natively).
  */
-
-
-
 // Short dictionary labels whose meaning flips between UI chrome and user data
 // ("Star" button vs. a repo/branch literally named "star"). Never translated when
 // they sit inside an identifier context (usernames, repo names, branches, refs).
@@ -2544,10 +2543,6 @@ class DomUiTranslator {
  * 5. Prefers Chrome Built-in On-Device `self.Translator` when already `'available'`,
  *    falling back seamlessly to the MV3 Service Worker cached batch translator.
  */
-
-
-
-
 const INLINE_PROTECTED_TAGS = new Set(['CODE', 'KBD', 'SAMP', 'VAR', 'PRE', 'SCRIPT', 'STYLE', 'SVG', 'IMG', 'MATH']);
 const INLINE_ATOMIC_TAGS = new Set([...INLINE_PROTECTED_TAGS, 'A', 'BR']);
 const FORMATTING_TAGS = new Set(['STRONG', 'EM', 'B', 'I', 'DEL', 'SUB', 'SUP']);
@@ -4619,11 +4614,6 @@ class FloatingHud {
  * - Turbo + Navigation API + popstate + MutationObserver (rAF batched)
  * - Floating HUD + Popup message bridge + Settings live sync
  */
-
-
-
-
-
 let settings = { ...DEFAULT_SETTINGS };
 const domTranslator = new DomUiTranslator();
 let contentTranslator = null;

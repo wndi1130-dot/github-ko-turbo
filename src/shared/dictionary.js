@@ -1094,12 +1094,14 @@ const DYNAMIC_RULES = [
   },
   {
     hint: 'branch',
-    re: /^([\d,]+)\s+Branch(?:es)?$/i,
+    // Singular counts only 1: "2025 branch" is a branch named 2025.
+    re: /^([\d,]+(?=\s+Branches$)|1(?=\s+Branch$))\s+Branch(?:es)?$/i,
     fn: (_, n, mode) => (mode === 'easy' ? `분기 ${n}개` : `브랜치 ${n}개`),
   },
   {
     hint: 'tag',
-    re: /^([\d,]+)\s+Tags?$/i,
+    // Singular counts only 1: "20241224 tag" is a tag named 20241224.
+    re: /^([\d,]+(?=\s+Tags$)|1(?=\s+Tag$))\s+Tags?$/i,
     fn: (_, n) => `태그 ${n}개`,
   },
   {
