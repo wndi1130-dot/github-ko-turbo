@@ -11,6 +11,8 @@ const els = {
   issueList: document.getElementById('opt-issue-list'),
   bilingual: document.getElementById('opt-bilingual'),
   hud: document.getElementById('opt-hud'),
+  remote: document.getElementById('opt-remote'),
+  remotePrivate: document.getElementById('opt-remote-private'),
   segBtns: Array.from(document.querySelectorAll('.seg-btn')),
   statScan: document.getElementById('stat-scan'),
   statCounts: document.getElementById('stat-counts'),
@@ -35,6 +37,10 @@ function renderSettings(s) {
   els.issueList.checked = Boolean(s.translateIssueListTitles);
   els.bilingual.checked = Boolean(s.bilingualMode);
   els.hud.checked = Boolean(s.showFloatingHud);
+  els.remote.checked = s.allowRemoteTranslation !== false;
+  els.remotePrivate.checked = s.allowPrivateRepoRemoteTranslation === true;
+  // Private-repo opt-in is meaningless (and confusing) when remote translation is off.
+  els.remotePrivate.disabled = s.allowRemoteTranslation === false;
 
   for (const btn of els.segBtns) {
     btn.classList.toggle('active', btn.dataset.mode === s.glossaryMode);
@@ -124,6 +130,10 @@ async function init() {
   els.issueList.addEventListener('change', () => savePatch({ translateIssueListTitles: els.issueList.checked }));
   els.bilingual.addEventListener('change', () => savePatch({ bilingualMode: els.bilingual.checked }));
   els.hud.addEventListener('change', () => savePatch({ showFloatingHud: els.hud.checked }));
+  els.remote.addEventListener('change', () => savePatch({ allowRemoteTranslation: els.remote.checked }));
+  els.remotePrivate.addEventListener('change', () =>
+    savePatch({ allowPrivateRepoRemoteTranslation: els.remotePrivate.checked })
+  );
 
   for (const btn of els.segBtns) {
     btn.addEventListener('click', () => savePatch({ glossaryMode: btn.dataset.mode }));

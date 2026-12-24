@@ -243,3 +243,19 @@ test('Tier 1.5 isTranslatableUiSentence accepts banners/changelogs and rejects r
   assert.equal(isTranslatableUiSentence('React', false), false);
   assert.equal(isTranslatableUiSentence('이미 한글 안내 문구입니다.', true), false);
 });
+
+test('P2-07: PageControllerFSM.forceResetForBodySwap bumps generation even on identical URL', () => {
+  const events = [];
+  const fsm = new PageControllerFSM({
+    onRouteActivated: (gen, url) => events.push(['route', gen, url]),
+  });
+  const g1 = fsm.start('https://github.com/owner/repo', true);
+  assert.equal(fsm.onRouteChange('https://github.com/owner/repo'), false);
+  assert.equal(fsm.generation, g1);
+
+  const g2 = fsm.forceResetForBodySwap('https://github.com/owner/repo');
+  assert.ok(g2 > g1);
+  assert.equal(fsm.isGenerationCurrent(g1), false);
+  assert.equal(fsm.isGenerationCurrent(g2), true);
+  assert.deepEqual(events.at(-1), ['route', g2, 'https://github.com/owner/repo']);
+});
