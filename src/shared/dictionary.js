@@ -260,6 +260,10 @@ const COMMON_UI = {
   'Open pull request': '풀 리퀘스트 열기',
   'Sync fork': '포크 동기화',
   'Update branch': '브랜치 업데이트',
+  'Default branch': '기본 브랜치',
+  'Delete branch': '브랜치 삭제',
+  'Restore branch': '브랜치 복원',
+  'Create branch': '브랜치 만들기',
   'Discard commits': '커밋 되돌리기',
 
   // Sidebar About / Metadata
@@ -374,6 +378,10 @@ const COMMON_UI = {
   'Reopen pull request': '풀 리퀘스트 다시 열기',
   'Merge pull request': '풀 리퀘스트 병합',
   'Squash and merge': '스쿼시 후 병합',
+  'Create a merge commit': '병합 커밋 만들기',
+  'Ready for review': '리뷰 준비 완료',
+  'This branch has no conflicts with the base branch': '기준 브랜치와 충돌이 없습니다',
+  'This branch has conflicts that must be resolved': '해결해야 할 충돌이 있습니다',
   'Rebase and merge': '리베이스 후 병합',
   'Confirm merge': '병합 확인',
   'Add your review': '리뷰 추가',
@@ -859,6 +867,12 @@ const EASY_MODE_OVERRIDES = {
   'Go to Branches page': '분기(브랜치) 페이지로 이동',
   'View all branches': '모든 분기 보기',
   'Update branch': '분기 업데이트',
+  'Default branch': '기본 분기',
+  'Delete branch': '분기 삭제',
+  'Restore branch': '분기 복원',
+  'Create branch': '분기 만들기',
+  'Create a merge commit': '병합 기록 만들기',
+  'This branch has no conflicts with the base branch': '기준 분기와 충돌이 없습니다',
   'Commit': '변경 기록(커밋)',
   'Commits': '변경 기록(커밋)',
   'Latest commit': '최신 변경 기록',
@@ -898,6 +912,15 @@ for (const [k, v] of EASY_MAP.entries()) {
   const lk = k.toLowerCase();
   if (!EASY_LOWER_MAP.has(lk)) EASY_LOWER_MAP.set(lk, v);
 }
+
+// Words GitHub puts before "branch" that are not branch names ("Delete branch", "this branch").
+const NOT_BRANCH_NAMES = new Set(
+  (
+    'a an the this that your each every any another other no one all new current base head target source ' +
+    'protected selected compare create delete restore update rename switch choose select change find view ' +
+    'publish push merge rebase checkout protect edit add remove open close default'
+  ).split(' ')
+);
 
 /**
  * Dynamic regex rules with fast literal pre-checks (inspired by github-chinese).
@@ -953,12 +976,12 @@ const DYNAMIC_RULES = [
     fn: (_, names, n) => `${names} 외 기여자 ${n}명`,
   },
   {
-    hint: 'files changed',
+    hint: 'changed',
     re: /^([\d,]+)\s+files?\s+changed$/i,
     fn: (_, n) => `변경된 파일 ${n}개`,
   },
   {
-    hint: 'remains',
+    hint: 'remain',
     re: /^([\d,]+)\s+files?\s+remains?$/i,
     fn: (_, n) => `남은 파일 ${n}개`,
   },
@@ -968,7 +991,7 @@ const DYNAMIC_RULES = [
     fn: (_, n) => `부모 커밋 ${n}개`,
   },
   {
-    hint: 'comments',
+    hint: 'comment',
     re: /^([\d,]+)\s+comments?$/i,
     fn: (_, n) => `댓글 ${n}개`,
   },
@@ -1017,12 +1040,12 @@ const DYNAMIC_RULES = [
     fn: (_, user) => `${user} 차단 또는 신고`,
   },
   {
-    hint: 'stars today',
+    hint: ' today',
     re: /^([\d,]+)\s+stars?\s+today$/i,
     fn: (_, n, mode) => (mode === 'easy' ? `오늘 즐겨찾기 ${n}개` : `오늘 스타 ${n}개`),
   },
   {
-    hint: 'stars this ',
+    hint: ' this ',
     re: /^([\d,]+)\s+stars?\s+this\s+(week|month)$/i,
     fn: (_, n, unit, mode) => {
       const p = unit.toLowerCase() === 'week' ? '이번 주' : '이번 달';
@@ -1030,12 +1053,12 @@ const DYNAMIC_RULES = [
     },
   },
   {
-    hint: 'lines',
+    hint: ' loc)',
     re: /^([\d,]+)\s+lines?\s*\(([\d,]+)\s+loc\)\s*·\s*(.+)$/i,
     fn: (_, lines, loc, size) => `${lines}줄 (코드 ${loc}줄) · ${size}`,
   },
   {
-    hint: 'workflow runs',
+    hint: 'workflow run',
     re: /^([\d,]+\+?)\s+workflow runs?$/i,
     fn: (_, n) => `워크플로 실행 ${n}회`,
   },
@@ -1045,17 +1068,17 @@ const DYNAMIC_RULES = [
     fn: (_, n, mode) => (mode === 'easy' ? `연결된 병합 요청 ${n}개` : `연결된 풀 리퀘스트 ${n}개`),
   },
   {
-    hint: 'checks passing',
+    hint: ' passing',
     re: /^(\d+)\/(\d+)\s+checks?\s+passing$/i,
     fn: (_, a, b) => `${a}/${b} 검사 통과`,
   },
   {
-    hint: 'checks failing',
+    hint: ' failing',
     re: /^(\d+)\/(\d+)\s+checks?\s+failing$/i,
     fn: (_, a, b) => `${a}/${b} 검사 실패`,
   },
   {
-    hint: 'checks pending',
+    hint: ' pending',
     re: /^(\d+)\/(\d+)\s+checks?\s+pending$/i,
     fn: (_, a, b) => `${a}/${b} 검사 진행 중`,
   },
@@ -1065,17 +1088,17 @@ const DYNAMIC_RULES = [
     fn: (_, mon, day, yr) => `${yr}년 ${MONTH_MAP[mon] || mon} ${day}일 커밋`,
   },
   {
-    hint: 'commits',
+    hint: 'commit',
     re: /^([\d,]+)\s+Commits?$/i,
     fn: (_, n, mode) => (mode === 'easy' ? `변경 기록 ${n}개` : `커밋 ${n}개`),
   },
   {
-    hint: 'branches',
-    re: /^([\d,]+)\s+Branches?$/i,
+    hint: 'branch',
+    re: /^([\d,]+)\s+Branch(?:es)?$/i,
     fn: (_, n, mode) => (mode === 'easy' ? `분기 ${n}개` : `브랜치 ${n}개`),
   },
   {
-    hint: 'tags',
+    hint: 'tag',
     re: /^([\d,]+)\s+Tags?$/i,
     fn: (_, n) => `태그 ${n}개`,
   },
@@ -1108,13 +1131,13 @@ const DYNAMIC_RULES = [
     fn: (_, n) => `닫힘 ${n}`,
   },
   {
-    hint: 'results',
+    hint: 'result',
     re: /^([\d,]+(?:\.\d+)?[kKmM]?)\s+results?$/i,
     fn: (_, n) => `검색 결과 ${n}개`,
   },
   {
-    hint: 'repositories',
-    re: /^([\d,]+)\s+repositories$/i,
+    hint: 'repositor',
+    re: /^([\d,]+)\s+repositor(?:y|ies)$/i,
     fn: (_, n, mode) => (mode === 'easy' ? `저장소 ${n}개` : `리포지토리 ${n}개`),
   },
   {
@@ -1139,8 +1162,12 @@ const DYNAMIC_RULES = [
   },
   {
     hint: 'branch',
-    re: /^(.+)\s+branch$/,
-    fn: (_, name, mode) => (mode === 'easy' ? `${name} 분기` : `${name} 브랜치`),
+    // One branch-name token only: a phrase here would leave the rest of the sentence in English.
+    re: /^(\S+)\s+branch$/,
+    fn: (_, name, mode) => {
+      if (NOT_BRANCH_NAMES.has(name.toLowerCase())) return null;
+      return mode === 'easy' ? `${name} 분기` : `${name} 브랜치`;
+    },
   },
   {
     hint: 'Last edited by ',
@@ -1148,12 +1175,12 @@ const DYNAMIC_RULES = [
     fn: (_, user) => `${user}님이 마지막으로 수정함`,
   },
   {
-    hint: 'releases',
+    hint: 'release',
     re: /^\+\s*([\d,]+)\s+releases?$/i,
     fn: (_, n, mode) => (mode === 'easy' ? `+ 배포 버전 ${n}개 더보기` : `+ 릴리스 ${n}개 더보기`),
   },
   {
-    hint: 'contributors',
+    hint: 'contributor',
     re: /^\+\s*([\d,]+)\s+contributors?$/i,
     fn: (_, n) => `+ 기여자 ${n}명 더보기`,
   },
@@ -1163,13 +1190,13 @@ const DYNAMIC_RULES = [
     fn: (_, author) => `${author}의 커밋`,
   },
   {
-    hint: 'contributions in the last year',
-    re: /^([\d,]+)\s+contributions in the last year$/i,
+    hint: 'in the last year',
+    re: /^([\d,]+)\s+contributions? in the last year$/i,
     fn: (_, n) => `최근 1년간 기여 ${n}회`,
   },
   {
-    hint: 'contributions in ',
-    re: /^([\d,]+)\s+contributions in (\d{4})$/i,
+    hint: 'contribution',
+    re: /^([\d,]+)\s+contributions? in (\d{4})$/i,
     fn: (_, n, yr) => `${yr}년 기여 ${n}회`,
   },
   {

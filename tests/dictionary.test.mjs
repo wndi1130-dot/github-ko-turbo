@@ -123,3 +123,46 @@ test('route classifier identifies all major GitHub page types', () => {
   assert.equal(classifyGitHubRoute('/facebook/react/actions'), 'repo_actions');
   assert.equal(classifyGitHubRoute('/explore'), 'explore');
 });
+
+test('counted labels translate the singular the same way as the plural', () => {
+  const pairs = [
+    ['1 commit', '2 commits'],
+    ['1 comment', '2 comments'],
+    ['1 file changed', '2 files changed'],
+    ['1 branch', '2 branches'],
+    ['1 tag', '2 tags'],
+    ['1 star today', '2 stars today'],
+    ['1 star this week', '2 stars this week'],
+    ['1 line (1 loc) · 5 Bytes', '2 lines (2 loc) · 5 Bytes'],
+    ['1 workflow run', '2 workflow runs'],
+    ['1 result', '2 results'],
+    ['1 repository', '2 repositories'],
+    ['1 contribution in the last year', '2 contributions in the last year'],
+    ['1 contribution in 2025', '2 contributions in 2025'],
+    ['+ 1 release', '+ 2 releases'],
+    ['+ 1 contributor', '+ 2 contributors'],
+  ];
+  for (const mode of ['dev', 'easy']) {
+    for (const [one, two] of pairs) {
+      const plural = translateUiText(two, mode);
+      assert.ok(plural, two);
+      // "2025" stays intact: only standalone 2s are the count.
+      assert.equal(translateUiText(one, mode), plural.replace(/(?<!\d)2(?!\d)/g, '1'), one);
+    }
+  }
+  assert.equal(translateUiText('1/1 check passing', 'dev'), '1/1 검사 통과');
+});
+
+test('sentences ending in "branch" are translated whole or left in English', () => {
+  assert.equal(translateUiText('Delete branch', 'dev'), '브랜치 삭제');
+  assert.equal(translateUiText('Delete branch', 'easy'), '분기 삭제');
+  assert.equal(
+    translateUiText('This branch has no conflicts with the base branch', 'dev'),
+    '기준 브랜치와 충돌이 없습니다'
+  );
+  for (const text of ['Compare across branch', 'Switch to another branch', 'Protect this branch', 'this branch', 'Rename branch']) {
+    assert.equal(translateUiText(text, 'dev'), null, text);
+  }
+  assert.equal(translateUiText('main branch', 'dev'), 'main 브랜치');
+  assert.equal(translateUiText('feature/x branch', 'easy'), 'feature/x 분기');
+});
