@@ -100,6 +100,27 @@ export class PageControllerFSM {
     return true;
   }
 
+  /**
+   * Turbo can replace `document.body` for a render on the SAME url. Existing observers
+   * and translated nodes are detached, but `onRouteChange` treats a same-URL change as a
+   * no-op. This forces a fresh generation + re-activation even when the url is unchanged.
+   */
+  forceResetForBodySwap(newUrl) {
+    if (this.state === PAGE_STATE.DESTROYED) return this.generation;
+    const normalized = newUrl || this.currentUrl;
+    this.currentUrl = normalized;
+    this.generation += 1;
+    const prev = this.state;
+    if (this.state === PAGE_STATE.ACTIVE) {
+      this._record(prev, this.state, 'body_swap');
+      this.hooks.onRouteActivated?.(this.generation, normalized);
+    } else {
+      this._record(prev, this.state, 'body_swap');
+      this.hooks.onRouteWhilePaused?.(this.generation, normalized);
+    }
+    return this.generation;
+  }
+
   pause() {
     if (this.state === PAGE_STATE.DESTROYED || this.state === PAGE_STATE.PAUSED) {
       return this.generation;

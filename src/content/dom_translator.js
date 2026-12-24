@@ -18,6 +18,70 @@ import {
 import { translateUiText } from '../shared/dictionary.js';
 import { isCodeOrIdentifierLike, isMostlyKorean } from '../shared/text_guard.js';
 
+// Short dictionary labels whose meaning flips between UI chrome and user data
+// ("Star" button vs. a repo/branch literally named "star"). Never translated when
+// they sit inside an identifier context (usernames, repo names, branches, refs).
+const AMBIGUOUS_UI_LABELS = new Set([
+  'star',
+  'stars',
+  'fork',
+  'forks',
+  'watch',
+  'watching',
+  'default',
+  'starred',
+  'unstar',
+  'unwatch',
+]);
+
+// Regions that represent author/repository/branch identifiers rather than UI labels.
+const IDENTIFIER_CONTEXT_SELECTOR = [
+  '.author',
+  '.commit-ref',
+  '.branch-name',
+  '.Truncate-text',
+  '[data-hovercard-type="user"]',
+  '[data-hovercard-type="organization"]',
+  '[data-hovercard-type="repository"]',
+].join(',');
+
+// Clear UI affordances where an ambiguous label IS chrome (counts, tabs, buttons, headings).
+const CLEAR_UI_CONTEXT_SELECTOR = [
+  'button',
+  '[role="button"]',
+  '[role="tab"]',
+  'a.btn',
+  '[role="heading"]',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  '.Counter',
+  '[class*="counter" i]',
+  '[class*="count" i]',
+].join(',');
+
+/**
+ * True ONLY for user-editable regions (form controls + contenteditable), or for
+ * invalid/null non-element nodes (fail closed).
+ *
+ * Tier 2 must use this instead of `isProtectedElement()`: `.markdown-body` is ignored by
+ * Tier 1 (blind UI translation) but is the PRIMARY Tier 2 target, so treating it as
+ * "editable" silently skipped every README/issue body (N-01 regression).
+ */
+export function isEditableRegion(el) {
+  if (!el || el.nodeType !== 1) return true;
+  const tag = el.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION') {
+    return true;
+  }
+  if (el.isContentEditable) return true;
+  if (typeof el.closest === 'function' && el.closest('[contenteditable]')) return true;
+  return false;
+}
+
 export class DomUiTranslator {
   constructor() {
     // WeakMap<Text, { original: string, translated: string }>
@@ -41,13 +105,64 @@ export class DomUiTranslator {
     };
   }
 
+  /**
+   * Tier 1 protection predicate: skip tags, editable regions, AND Tier-1-ignore UI zones
+   * (including `.markdown-body`, which Tier 2 handles selectively). Never use this as the
+   * Tier 2 "editable" check — use the exported `isEditableRegion()` there.
+   */
   isProtectedElement(el) {
     if (!el || el.nodeType !== 1) return true;
     if (SKIP_TAGS.has(el.tagName)) return true;
+    // Every editable region (including `plaintext-only` and inherited `contenteditable`)
+    // must stay untouched so React/ProseMirror never fights our TextNode writes.
+    if (isEditableRegion(el)) return true;
     if (typeof el.closest === 'function' && el.closest(UI_IGNORE_SELECTOR)) {
       return true;
     }
     return false;
+  }
+
+  /**
+   * True when a TextNode currently holds the exact value WE wrote for it. Used by the
+   * MutationObserver to filter out our own `characterData` mutations (React/Turbo updates
+   * arrive with a different value and are therefore NOT filtered).
+   */
+  isKnownSelfMutation(node) {
+    if (!node) return false;
+    if (node.nodeType === 3) {
+      const rec = this.textRecords.get(node);
+      return Boolean(rec && rec.translated === node.nodeValue);
+    }
+    // Element fallback: any tracked translated attribute currently matches our record.
+    if (node.nodeType === 1) {
+      const map = this.attrRecords.get(node);
+      if (!map || typeof node.getAttribute !== 'function') return false;
+      for (const [attr, rec] of map.entries()) {
+        if (node.getAttribute(attr) === rec.translated) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Ambiguous short labels ("Star", "Fork", "watch", "default"...) must only be translated
+   * in genuine UI chrome. Inside author/repository/branch identifier regions they are data.
+   */
+  _isAmbiguousIdentifierContext(trimmed, parent) {
+    if (!parent || !AMBIGUOUS_UI_LABELS.has(trimmed.toLowerCase())) return false;
+    if (typeof parent.closest !== 'function') return false;
+    if (!parent.closest(IDENTIFIER_CONTEXT_SELECTOR)) return false;
+    // Explicit identifier ancestors (author, branch ref, breadcrumb repo/owner link, hovercard)
+    // take precedence over generic heading/button/count chrome unless this really is a
+    // genuine action button/count inside the chrome.
+    const clearUi = parent.closest(CLEAR_UI_CONTEXT_SELECTOR);
+    if (!clearUi) return true;
+    const isActionButton =
+      typeof clearUi.matches === 'function' && clearUi.matches('button, [role="button"], a.btn');
+    const isCounter =
+      typeof clearUi.matches === 'function' &&
+      clearUi.matches('.Counter, [class*="counter" i], [class*="count" i]');
+    return !(isActionButton || isCounter);
   }
 
   /**
@@ -58,6 +173,12 @@ export class DomUiTranslator {
   _translateWithContext(node, sourceText, glossaryMode) {
     const trimmed = sourceText.trim();
     const parent = node.parentElement;
+
+    // Guard: "star"/"fork"/"watch"/"default" as repo owner, username, branch or tag name
+    // must stay verbatim even though the dictionary knows them as UI buttons.
+    if (this._isAmbiguousIdentifierContext(trimmed, parent)) {
+      return null;
+    }
 
     if (trimmed === 'Type' && parent) {
       const nextEl = node.nextSibling?.nodeType === 1 ? node.nextSibling : parent.nextElementSibling;
@@ -192,7 +313,12 @@ export class DomUiTranslator {
    */
   translateElementAttrs(el, glossaryMode) {
     if (!el || el.nodeType !== 1) return 0;
-    if (SKIP_TAGS.has(el.tagName) && el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {
+    // Editable regions (contenteditable / plaintext-only) must never be mutated anywhere.
+    if (el.isContentEditable) return 0;
+    if (typeof el.closest === 'function' && el.closest('[contenteditable]')) return 0;
+    // Placeholders of form controls are safe even though INPUT/TEXTAREA are SKIP_TAGS for text.
+    const isFormControl = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
+    if (SKIP_TAGS.has(el.tagName) && !isFormControl) {
       return 0;
     }
     if (typeof el.closest === 'function' && el.closest('.markdown-body, pre, code, .ghko-hud, .ghko-section-bar')) {
@@ -241,6 +367,9 @@ export class DomUiTranslator {
     if (typeof el.closest === 'function' && el.closest('pre, code, .markdown-body, .ghko-hud')) {
       return false;
     }
+    // Respect editable regions even for relative-time localization.
+    if (el.isContentEditable) return false;
+    if (typeof el.closest === 'function' && el.closest('[contenteditable]')) return false;
     if (!this.relTimeRecords.has(el)) {
       const prevLang = el.hasAttribute('lang') ? el.getAttribute('lang') : null;
       this.relTimeRecords.set(el, prevLang);

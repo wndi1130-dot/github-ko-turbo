@@ -76,6 +76,19 @@
       </label>
     </section>
 
+    <section class="card">
+      <div class="row-title">개인정보 · 외부 번역</div>
+      <label class="check-row">
+        <input type="checkbox" id="opt-remote" />
+        <span>외부 번역 API 사용 (공개 저장소)</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="opt-remote-private" />
+        <span>비공개·GHE 저장소에서도 외부 번역 허용</span>
+      </label>
+      <p class="hint">끄면 공개 저장소 본문만 로컬(사전·온디바이스) 번역을 사용합니다. 비공개 저장소는 기본적으로 외부로 전송되지 않습니다.</p>
+    </section>
+
     <section class="card stats-card">
       <div class="row-title">현재 상태</div>
       <div class="stats-grid">

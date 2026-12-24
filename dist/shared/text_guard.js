@@ -95,14 +95,30 @@ export function shouldTranslateProse(text) {
 
 /**
  * Mask protected inline tokens (backtick code, URLs, @mentions, #issue refs,
- * repo/path tokens, and case-sensitive tech brand proper nouns like "React", "Next.js")
- * before sending prose to machine translation, then restore them cleanly afterward.
+ * git SHAs, multi-segment file paths, dotted filenames, and case-sensitive tech brand
+ * proper nouns like "React", "Next.js") before sending prose to machine translation,
+ * then restore them cleanly afterward.
  *
  * Uses resilient numeric bracket placeholders `[[GHKO_0]]` which machine translators
  * reliably preserve without altering spacing or semantics.
+ *
+ * Order matters: URLs first, then multi-segment paths (which also cover 2-segment
+ * `owner/repo#123` refs), then SHAs, then dotted filenames, then brand names.
  */
 const PROTECTED_TOKEN_RE =
-  /(`[^`\n]+`|https?:\/\/[^\s<>()]+|@[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?|\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:#\d+)?|(?<![A-Za-z0-9])#\d+\b|\b(?:React Native|React Compiler|React Server Components|React|Next\.js|TypeScript|JavaScript|Node\.js|GitHub Actions|GitHub Copilot|GitHub|Copilot|GraphQL|Playwright|Tailwind CSS|WebAssembly|Webpack|Turbopack|Vite|Docker|Kubernetes|PostgreSQL|SQLite|ESLint|Prettier|DevTools)\b)/g;
+  /(`[^`\n]+`|https?:\/\/[^\s<>()]+|@[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?|(?<![A-Za-z0-9_.-])(?:[A-Za-z0-9_.-]+\/){1,}[A-Za-z0-9_.-]+(?:#\d+)?|(?<![A-Za-z0-9])#\d+\b|\b[0-9a-f]{7,40}\b|\b[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+\b|\b(?:React Native|React Compiler|React Server Components|React|Next\.js|TypeScript|JavaScript|Node\.js|GitHub Actions|GitHub Copilot|GitHub|Copilot|GraphQL|Playwright|Tailwind CSS|WebAssembly|Webpack|Turbopack|Vite|Docker|Kubernetes|PostgreSQL|SQLite|ESLint|Prettier|DevTools)\b|(?<![A-Za-z0-9_])(?:[a-z][A-Za-z0-9]*(?:[A-Z][A-Za-z0-9]*)+|[a-z0-9][a-z0-9]*(?:_[a-z0-9]+)+)(?![A-Za-z0-9_]))/g;
+
+/**
+ * Obvious credential / secret patterns that must never leave the device,
+ * regardless of user privacy settings.
+ */
+const OBVIOUS_SECRET_RE =
+  /(\bghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|BEGIN [A-Z ]*PRIVATE KEY|\bBearer\s+[A-Za-z0-9._-]{20,})/;
+
+export function containsObviousSecret(text) {
+  if (typeof text !== 'string' || !text) return false;
+  return OBVIOUS_SECRET_RE.test(text);
+}
 
 export function maskProtectedTokens(text) {
   const tokens = [];
@@ -114,13 +130,32 @@ export function maskProtectedTokens(text) {
   return { masked, tokens };
 }
 
-export function unmaskProtectedTokens(translated, tokens) {
+/**
+ * Restores placeholders 1:1. If `fallbackText` is supplied and ANY placeholder was
+ * dropped/mangled by machine translation, fail safe to the original text instead of
+ * emitting partially corrupt prose (e.g. lost code/paths).
+ */
+export function unmaskProtectedTokens(translated, tokens, fallbackText) {
   if (!tokens || tokens.length === 0) return translated;
   let result = String(translated);
+  const counts = new Array(tokens.length).fill(0);
   for (let i = 0; i < tokens.length; i += 1) {
     // Translators sometimes insert spaces around brackets or change casing
     const flexibleRe = new RegExp(`\\[\\s*\\[\\s*GHKO[_\\s-]*${i}\\s*\\]\\s*\\]`, 'gi');
-    result = result.replace(flexibleRe, () => tokens[i]);
+    result = result.replace(flexibleRe, () => {
+      counts[i] += 1;
+      return tokens[i];
+    });
+  }
+
+  if (typeof fallbackText === 'string') {
+    const leftoverPlaceholder = /\[\s*\[\s*GHKO/i.test(result);
+    // Fail safe when ANY placeholder was dropped (count 0) or duplicated (>1):
+    // a duplicated `[[GHKO_0]] [[GHKO_0]]` would otherwise silently swallow a token.
+    const exactOnce = counts.every((c) => c === 1);
+    if (!exactOnce || leftoverPlaceholder) {
+      return fallbackText;
+    }
   }
   return result;
 }

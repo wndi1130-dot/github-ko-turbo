@@ -6,6 +6,7 @@ import {
   BoundedTTLCache,
   ResilientTranslatorClient,
 } from '../src/shared/circuit_breaker.js';
+import { MSG_TYPES } from '../src/shared/constants.js';
 
 test('CircuitBreaker FSM transitions CLOSED -> OPEN -> HALF_OPEN -> CLOSED / OPEN', () => {
   let clock = 1000;
@@ -94,6 +95,153 @@ test('ResilientTranslatorClient deduplicates concurrent requests and caches resu
   assert.equal(calls, 1);
 });
 
+test('CircuitBreaker epoch guard rejects late results from a previous breaker epoch', () => {
+  let clock = 1000;
+  const cb = new CircuitBreaker({ failureThreshold: 1, cooldownMs: 30_000, now: () => clock });
+
+  const stalePermit = cb.tryAcquire(); // CLOSED, epoch 0
+  assert.equal(stalePermit.allowed, true);
+  cb.recordFailure(stalePermit.epoch);
+  assert.equal(cb.getState(), CB_STATE.OPEN);
+
+  // Breaker transitions OPEN -> HALF_OPEN -> OPEN while the old request is still in flight.
+  clock += 30_000;
+  const probe = cb.tryAcquire();
+  assert.equal(probe.allowed, true);
+  cb.recordFailure(probe.epoch);
+  assert.equal(cb.getState(), CB_STATE.OPEN);
+  const openEpoch = cb.epoch;
+
+  // Late success carrying the ORIGINAL epoch must NOT close the now-open breaker.
+  cb.recordSuccess(stalePermit.epoch);
+  assert.equal(cb.getState(), CB_STATE.OPEN);
+  assert.equal(cb.epoch, openEpoch);
+
+  // Late failure from an old epoch must not mutate the fresh OPEN state either.
+  cb.recordFailure(stalePermit.epoch);
+  assert.equal(cb.getState(), CB_STATE.OPEN);
+  assert.equal(cb.consecutiveFailures, cb.failureThreshold);
+
+  // Only a result matching the CURRENT epoch may close it.
+  cb.recordSuccess(cb.epoch);
+  assert.equal(cb.getState(), CB_STATE.CLOSED);
+});
+
+test('ResilientTranslatorClient aborts the AbortSignal when a request times out', async () => {
+  let capturedSignal = null;
+  const client = new ResilientTranslatorClient({
+    timeoutMs: 25,
+    breakerOptions: { failureThreshold: 5 },
+    fetchTranslate: (text, signal) => {
+      capturedSignal = signal;
+      return new Promise((resolve) => {
+        setTimeout(() => resolve('late'), 100);
+      });
+    },
+  });
+
+  const res = await client.translate('timeout-with-signal');
+  assert.equal(res.ok, false);
+  assert.equal(res.error, 'TIMEOUT');
+  assert.ok(capturedSignal, 'fetchTranslate should receive an AbortSignal');
+  assert.equal(capturedSignal.aborted, true);
+});
+
+test('R-03: CircuitBreaker.reset() bumps epoch and invalidates a prior permit even when CLOSED', () => {
+  let clock = 1000;
+  const cb = new CircuitBreaker({ failureThreshold: 1, cooldownMs: 30_000, now: () => clock });
+
+  assert.equal(cb.getState(), CB_STATE.CLOSED);
+  const permit = cb.tryAcquire();
+  assert.equal(permit.allowed, true);
+  const epochBefore = cb.epoch;
+
+  // Already CLOSED: a plain state transition would NOT bump the epoch, so reset() must.
+  cb.reset();
+  assert.equal(cb.getState(), CB_STATE.CLOSED);
+  assert.equal(cb.epoch, epochBefore + 1);
+
+  // Results from the pre-reset permit must be ignored.
+  cb.recordFailure(permit.epoch);
+  assert.equal(cb.getState(), CB_STATE.CLOSED);
+  assert.equal(cb.consecutiveFailures, 0);
+  cb.recordSuccess(permit.epoch);
+  assert.equal(cb.getState(), CB_STATE.CLOSED);
+  assert.equal(cb.epoch, epochBefore + 1);
+
+  // A result carrying the CURRENT epoch still works.
+  cb.recordFailure(cb.epoch);
+  assert.equal(cb.getState(), CB_STATE.OPEN);
+});
+
+test('P1-05: ResilientTranslatorClient never exceeds maxConcurrency on simultaneous wakeup', async () => {
+  let active = 0;
+  let peak = 0;
+  const client = new ResilientTranslatorClient({
+    maxConcurrency: 3,
+    fetchTranslate: async (text) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 15));
+      active -= 1;
+      return `KO:${text}`;
+    },
+  });
+
+  // 20 distinct texts queue up at once; all waiters wake as permits free up.
+  const tasks = [];
+  for (let i = 0; i < 20; i += 1) tasks.push(client.translate(`text-${i}`));
+  const results = await Promise.all(tasks);
+
+  assert.equal(peak, 3, 'peak concurrent fetches must equal maxConcurrency');
+  assert.ok(peak <= 3, 'concurrency must never exceed maxConcurrency');
+  assert.equal(results.length, 20);
+  for (const r of results) {
+    assert.equal(r.ok, true);
+    assert.ok(r.text.startsWith('KO:text-'));
+  }
+  assert.equal(client.stats.networkCalls, 20);
+  assert.equal(client.activeCount, 0);
+  assert.equal(client.waitQueue.length, 0);
+});
+
+test('P2-05: clearCaches() during an in-flight remote translate prevents stale cache insert', async () => {
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  const client = new ResilientTranslatorClient({
+    fetchTranslate: async (text) => {
+      calls += 1;
+      await gate;
+      return `KO:${text}`;
+    },
+  });
+
+  const pending = client.translate('stale text');
+  // Let the fetch start so it is genuinely in flight.
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls, 1);
+  assert.equal(client.activeCount, 1);
+
+  const newGeneration = client.clearCaches();
+  assert.equal(newGeneration, 1);
+  release();
+
+  const res = await pending;
+  assert.equal(res.ok, true);
+  assert.equal(res.text, 'KO:stale text');
+  // The resolving call must NOT re-insert into the freshly cleared cache.
+  assert.equal(client.cache.get('stale text'), undefined);
+  assert.equal(client.cache.size, 0);
+
+  // The next call must refetch rather than read a stale cache entry.
+  const again = await client.translate('stale text');
+  assert.equal(again.ok, true);
+  assert.equal(calls, 2);
+});
+
 test('ResilientTranslatorClient handles timeouts and opens circuit on repeated failures', async () => {
   let calls = 0;
   const client = new ResilientTranslatorClient({
@@ -119,4 +267,102 @@ test('ResilientTranslatorClient handles timeouts and opens circuit on repeated f
   assert.equal(r3.ok, false);
   assert.equal(r3.error, 'CIRCUIT_OPEN');
   assert.equal(calls, 2);
+});
+
+test('P2-05: request queued behind semaphore before clearCaches() cannot pollute post-clear cache', async () => {
+  let releaseFirst;
+  let calls = 0;
+  const client = new ResilientTranslatorClient({
+    maxConcurrency: 1,
+    timeoutMs: 5_000,
+    fetchTranslate: async (text) => {
+      calls += 1;
+      if (text === 'first') {
+        await new Promise((r) => { releaseFirst = r; });
+      }
+      return `KO:${text}`;
+    },
+  });
+
+  const p1 = client.translate('first');
+  const p2 = client.translate('queued-after-clear'); // waits behind semaphore with reqGen captured before clear
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls, 1, 'second call must wait behind maxConcurrency=1 semaphore before clearCaches');
+
+  client.clearCaches();
+  releaseFirst();
+
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+  assert.equal(client.cache.get('queued-after-clear'), undefined);
+  assert.equal(calls, 2);
+});
+
+test('P2-05: same-key concurrent call after clearCaches() isolates inFlight and never reuses stale cache', async () => {
+  const gates = [];
+  let calls = 0;
+  const client = new ResilientTranslatorClient({
+    maxConcurrency: 4,
+    timeoutMs: 5_000,
+    fetchTranslate: async (text) => {
+      const idx = ++calls;
+      await new Promise((r) => gates.push(r));
+      return `KO#${idx}:${text}`;
+    },
+  });
+
+  const pOld = client.translate('same-key');
+  await new Promise((r) => setTimeout(r, 10));
+  client.clearCaches();
+  const pNew = client.translate('same-key');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls, 2, 'post-clear same-key call must not coalesce onto pre-clear inFlight promise');
+  gates[0]();
+  gates[1]();
+  const [resOld, resNew] = await Promise.all([pOld, pNew]);
+  assert.equal(resOld.text, 'KO#1:same-key');
+  assert.equal(resNew.text, 'KO#2:same-key');
+  assert.equal(client.cache.get('same-key'), 'KO#2:same-key');
+});
+
+test('P2-09: service_worker rejects batches exceeding 24 items with BATCH_TOO_LARGE', async () => {
+  const listeners = [];
+  const origChrome = globalThis.chrome;
+  globalThis.chrome = {
+    runtime: {
+      id: 'test-ext-id',
+      onInstalled: { addListener: () => {} },
+      onMessage: { addListener: (fn) => listeners.push(fn) },
+    },
+    storage: {
+      sync: { get: async () => ({}), set: async () => {} },
+      local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+      onChanged: { addListener: () => {} },
+    },
+    action: {
+      setBadgeText: async () => {},
+      setBadgeBackgroundColor: async () => {},
+    },
+  };
+  try {
+    await import('../src/background/service_worker.js');
+    assert.ok(listeners.length >= 1, 'onMessage listener registered');
+    const onMsg = listeners.at(-1);
+    const resp = await new Promise((resolve) => {
+      const keepOpen = onMsg(
+        { type: MSG_TYPES.TRANSLATE_BATCH, texts: Array.from({ length: 25 }, (_, i) => `item-${i}`) },
+        { id: 'test-ext-id' },
+        resolve
+      );
+      assert.equal(keepOpen, true);
+    });
+    assert.equal(resp.ok, false);
+    assert.equal(resp.error, 'BATCH_TOO_LARGE');
+    assert.equal(resp.maxBatchItems, 24);
+    assert.equal(resp.requested, 25);
+  } finally {
+    if (origChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = origChrome;
+  }
 });

@@ -19,6 +19,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   bilingualMode: false, // false: in-place replace, true: show Korean under original in markdown
   showFloatingHud: true,
   preferOnDeviceTranslator: true,
+  // Privacy: remote (Google Translate) calls are only safe for public GitHub content.
+  // Private repos, GitHub Enterprise and unknown hosts never auto-leave the device.
+  allowRemoteTranslation: true,
+  allowPrivateRepoRemoteTranslation: false,
 });
 
 export const MSG_TYPES = Object.freeze({
@@ -69,6 +73,7 @@ export const UI_IGNORE_SELECTORS = [
   '.notranslate',
   '[contenteditable="true"]',
   '[contenteditable=""]',
+  '[contenteditable="plaintext-only"]',
   '[data-ghko-ignore="true"]',
   '.ghko-hud',
   '.ghko-section-bar',
