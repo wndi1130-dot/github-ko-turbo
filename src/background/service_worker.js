@@ -374,6 +374,19 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+/**
+ * The signed-in root page ("/") is a dashboard that can show private activity, so sending its
+ * text to the remote translator needs the same opt-in as a private repository.
+ */
+async function isDashboardTranslationAllowed() {
+  try {
+    const data = await chrome.storage.sync.get([STORAGE_KEY_SETTINGS]);
+    return data[STORAGE_KEY_SETTINGS]?.allowPrivateRepoRemoteTranslation === true;
+  } catch {
+    return false;
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type) return false;
 
@@ -385,8 +398,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (runtimeId && (!sender?.id || sender.id !== runtimeId)) return false;
   if (!runtimeId && !sender?.id) return false;
 
+  let fromDashboard = false;
+  if (sender?.tab?.url) {
+    try {
+      const tabUrl = new URL(sender.tab.url);
+      if (tabUrl.protocol !== 'https:' || tabUrl.hostname !== 'github.com') return false;
+      fromDashboard = tabUrl.pathname === '/';
+    } catch {
+      return false;
+    }
+  }
+
   if (message.type === MSG_TYPES.TRANSLATE_BATCH) {
-    handleTranslateBatch(message.texts)
+    const allowed = fromDashboard ? isDashboardTranslationAllowed() : Promise.resolve(true);
+    allowed
+      .then((ok) => (ok ? handleTranslateBatch(message.texts) : { ok: false, error: 'PRIVATE_OR_ROOT_BLOCKED' }))
       .then(sendResponse)
       .catch((err) => sendResponse({ ok: false, error: err?.message || 'INTERNAL_ERROR' }));
     return true;

@@ -743,8 +743,8 @@ function fakeDoc(meta = [], badges = []) {
 test('isPrivateOrNonPublicPage blocks non-github.com hosts and private repositories', () => {
   const publicDoc = fakeDoc();
   const gh = { hostname: 'github.com' };
-  // Known GitHub-owned non-repo chrome (logged-out root) has no repository scope to leak.
-  assert.equal(isPrivateOrNonPublicPage(publicDoc, { hostname: 'github.com', pathname: '/' }), false);
+  // Root '/' can be an authenticated dashboard with private feed/PRs -> fail closed unless on public browse routes.
+  assert.equal(isPrivateOrNonPublicPage(publicDoc, { hostname: 'github.com', pathname: '/' }), true);
   assert.equal(
     isPrivateOrNonPublicPage(publicDoc, { hostname: 'github.com', pathname: '/explore' }),
     false
@@ -821,9 +821,14 @@ test('SmartContentTranslator._refreshRemotePolicy honours privacy toggles', () =
   const originalDoc = globalThis.document;
   const originalLoc = globalThis.location;
   globalThis.document = fakeDoc();
-  globalThis.location = { hostname: 'github.com' };
+  globalThis.location = { hostname: 'github.com', pathname: '/explore' };
   try {
     assert.equal(t._refreshRemotePolicy(), true);
+
+    // Logged-in/root '/' must fail closed unless allowPrivateRepoRemoteTranslation is enabled.
+    globalThis.location = { hostname: 'github.com', pathname: '/' };
+    assert.equal(t._refreshRemotePolicy(), false);
+    globalThis.location = { hostname: 'github.com', pathname: '/explore' };
 
     t.settings = { allowRemoteTranslation: false, allowPrivateRepoRemoteTranslation: true };
     assert.equal(t._refreshRemotePolicy(), false);
