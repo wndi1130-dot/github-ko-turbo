@@ -2543,6 +2543,10 @@ class DomUiTranslator {
  * 5. Prefers Chrome Built-in On-Device `self.Translator` when already `'available'`,
  *    falling back seamlessly to the MV3 Service Worker cached batch translator.
  */
+
+
+
+
 const INLINE_PROTECTED_TAGS = new Set(['CODE', 'KBD', 'SAMP', 'VAR', 'PRE', 'SCRIPT', 'STYLE', 'SVG', 'IMG', 'MATH']);
 const INLINE_ATOMIC_TAGS = new Set([...INLINE_PROTECTED_TAGS, 'A', 'BR']);
 const FORMATTING_TAGS = new Set(['STRONG', 'EM', 'B', 'I', 'DEL', 'SUB', 'SUP']);
@@ -2573,12 +2577,12 @@ function isInsideEditable(el) {
  * Pure and dependency-light so it can be unit tested.
  */
 /**
- * Routes that are GitHub-owned public chrome (explore/trending/topics/features/pricing,
- * plus the logged-out root landing) and therefore have no repository scope to leak.
+ * Routes that are GitHub-owned public chrome (explore/trending/topics/features/pricing)
+ * and therefore have no repository scope to leak. The root "/" is not one of them: when signed
+ * in it is a dashboard that can show private activity.
  */
 function isKnownPublicNonRepoRoute(pathname) {
   const path = String(pathname || '/');
-  if (path === '/' || path === '') return true;
   return /^\/(explore|trending|topics|features|pricing)(\/|$)/.test(path);
 }
 

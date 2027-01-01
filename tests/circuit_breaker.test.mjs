@@ -6,7 +6,7 @@ import {
   BoundedTTLCache,
   ResilientTranslatorClient,
 } from '../src/shared/circuit_breaker.js';
-import { MSG_TYPES } from '../src/shared/constants.js';
+import { MSG_TYPES, STORAGE_KEY_SETTINGS } from '../src/shared/constants.js';
 
 test('CircuitBreaker FSM transitions CLOSED -> OPEN -> HALF_OPEN -> CLOSED / OPEN', () => {
   let clock = 1000;
@@ -361,6 +361,42 @@ test('P2-09: service_worker rejects batches exceeding 24 items with BATCH_TOO_LA
     assert.equal(resp.error, 'BATCH_TOO_LARGE');
     assert.equal(resp.maxBatchItems, 24);
     assert.equal(resp.requested, 25);
+  } finally {
+    if (origChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = origChrome;
+  }
+});
+
+test('service_worker translates the signed-in dashboard only after the private opt-in', async () => {
+  const listeners = [];
+  let settings = {};
+  const origChrome = globalThis.chrome;
+  globalThis.chrome = {
+    runtime: {
+      id: 'test-ext-id',
+      onInstalled: { addListener: () => {} },
+      onMessage: { addListener: (fn) => listeners.push(fn) },
+    },
+    storage: {
+      sync: { get: async () => settings, set: async () => {} },
+      local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+      onChanged: { addListener: () => {} },
+    },
+    action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
+  };
+  // 25 items never reach the network: a request that passes the guard stops at BATCH_TOO_LARGE.
+  const message = { type: MSG_TYPES.TRANSLATE_BATCH, texts: Array.from({ length: 25 }, (_, i) => `item-${i}`) };
+  try {
+    await import('../src/background/service_worker.js?dashboard');
+    const onMsg = listeners.at(-1);
+    const ask = (url) => new Promise((resolve) => onMsg(message, { id: 'test-ext-id', tab: { url } }, resolve));
+
+    assert.equal((await ask('https://github.com/')).error, 'PRIVATE_OR_ROOT_BLOCKED');
+    assert.equal((await ask('https://github.com/?tab=feed')).error, 'PRIVATE_OR_ROOT_BLOCKED');
+    assert.equal((await ask('https://github.com/explore')).error, 'BATCH_TOO_LARGE');
+    settings = { [STORAGE_KEY_SETTINGS]: { allowPrivateRepoRemoteTranslation: true } };
+    assert.equal((await ask('https://github.com/')).error, 'BATCH_TOO_LARGE');
+    assert.equal(onMsg(message, { id: 'test-ext-id', tab: { url: 'https://example.com/' } }, () => {}), false);
   } finally {
     if (origChrome === undefined) delete globalThis.chrome;
     else globalThis.chrome = origChrome;
